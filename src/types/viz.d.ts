@@ -2,6 +2,7 @@ declare module "viz.js" {
     export default class Viz {
         constructor(options?: { Module?: any; render?: any });
         renderSVGElement(src: string): Promise<SVGSVGElement>;
+        renderImageElement(src: string, options?: { scale?: number; mimeType?: string; quality?: number }): Promise<HTMLImageElement>;
     }
 }
 

@@ -9,6 +9,7 @@ import MonacoEditor from 'react-monaco-editor';
 import './style.css';
 import { traceTokenize, TokenizeTraceFrame } from "../lexer/trace";
 import { defineAndSetTheme, Editor, Monaco, MONACO_EDITOR_OPTIONS } from "./visualization/utils";
+import { downloadDiagramPng } from "./visualization/downloadDiagram";
 import Button from 'react-bootstrap/Button'
 import { TokenRule, LexerNFA } from "../lexer/lexerNfa";
 import { Token } from "../lexer/lexer";
@@ -103,6 +104,14 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
         const tokenRules = [...this.state.tokenRules];
         [tokenRules[index], tokenRules[target]] = [tokenRules[target], tokenRules[index]];
         this.updateRules(tokenRules);
+    }
+
+    downloadDiagram() {
+        const { lexerNfa } = this.state;
+        if (!lexerNfa) return;
+        // No frame passed in: a plain, unhighlighted snapshot of the combined
+        // NFA's structure, independent of the current animation step.
+        downloadDiagramPng(lexerNfaToDot(lexerNfa), "lexer-nfa.png").catch((error) => console.error(error));
     }
 
     render() {
@@ -204,6 +213,7 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
                             Automatic Animation
                     </label>
                     </div>
+                    <Button size="sm" variant="outline-secondary" disabled={!valid || !lexerNfa} onClick={() => this.downloadDiagram()}>Download PNG</Button>
                 </div>
                 {diagram}
             </div>
