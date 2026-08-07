@@ -38,6 +38,7 @@ interface LexerAnimationPageState extends TraceState {
     text: string;
     i: number;
     automaticAnimation: boolean;
+    fullScreenDiagram: boolean;
 }
 
 export default class LexerAnimationPage extends React.Component<{}, LexerAnimationPageState> {
@@ -49,7 +50,7 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
         super(props);
         const tokenRules = DEFAULT_RULES;
         const text = DEFAULT_TEXT;
-        this.state = { tokenRules, text, i: 0, automaticAnimation: false, ...this.trace(tokenRules, text) };
+        this.state = { tokenRules, text, i: 0, automaticAnimation: false, fullScreenDiagram: false, ...this.trace(tokenRules, text) };
         this.interval = null;
     }
 
@@ -115,7 +116,7 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
     }
 
     render() {
-        const { frames, i, tokens, lexerNfa, valid, error, text } = this.state;
+        const { frames, i, tokens, lexerNfa, valid, error, text, fullScreenDiagram } = this.state;
         const frame = frames[i];
         const diagram = valid && lexerNfa && frame ? <VizWrapper dot={lexerNfaToDot(lexerNfa, frame)}></VizWrapper> : <div/>;
 
@@ -149,6 +150,30 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
             </div>;
         }
 
+        const diagramSection = <div className={fullScreenDiagram ? "diagramContainer diagramContainerFullScreen" : "diagramContainer"}>
+            <div id="animationHeader">
+                <h5 className="center" id="nfaLabel">Combined Lexer NFA</h5>
+                <Button variant="outline-primary" onClick={() => {
+                    this.setState((prevState) => ({ i: Math.max(0, prevState.i - 1) }));
+                }}>&lt;</Button>
+                <div className="center">{frames.length > 0 ? `${i + 1}/${frames.length}` : "-"}</div>
+                <Button variant="outline-primary" onClick={() => {
+                    this.setState((prevState) => ({ i: Math.min(prevState.frames.length - 1, prevState.i + 1) }));
+                }}>&gt;</Button>
+                <div className="form-check form-switch center">
+                <label className="form-check-label">
+                    <input className="form-check-input" checked={this.state.automaticAnimation} onChange={() => this.setState((prevState) => ({ automaticAnimation: !prevState.automaticAnimation }))} type="checkbox" id="lexerAutoAnim"/>
+                        Automatic Animation
+                </label>
+                </div>
+                <Button size="sm" variant="outline-secondary" disabled={!valid || !lexerNfa} onClick={() => this.downloadDiagram()}>Download PNG</Button>
+                <Button size="sm" variant="outline-secondary" onClick={() => this.setState((prevState) => ({ fullScreenDiagram: !prevState.fullScreenDiagram }))}>
+                    {fullScreenDiagram ? "Exit full screen" : "Full screen"}
+                </Button>
+            </div>
+            {diagram}
+        </div>;
+
         return <div id="page">
             <Navbar className="navBar" bg="dark" variant="dark">
                 <Navbar.Brand className="logo">Regex Engine {<div className="versionLabel">{process.env.VERSION}</div>}</Navbar.Brand>
@@ -161,7 +186,7 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
                 <Nav.Link href="https://github.com/DanielBV/RegexEngine">Github</Nav.Link>
                 </Nav>
             </Navbar>
-            <div id="content">
+            {fullScreenDiagram ? null : <div id="content">
                 <div className="animationWarning">Ordered token rules - order sets priority (top = highest). When multiple rules match the same (longest) text, the earliest-declared one wins.</div>
                 <div className="lexerRulesSection">
                     <Table size="sm" className="ruleTable">
@@ -196,27 +221,13 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
                     </div>
                     {result}
                 </div>
-            </div>
-            <div className="diagramContainer">
-                <div id="animationHeader">
-                    <h5 className="center" id="nfaLabel">Combined Lexer NFA</h5>
-                    <Button variant="outline-primary" onClick={() => {
-                        this.setState((prevState) => ({ i: Math.max(0, prevState.i - 1) }));
-                    }}>&lt;</Button>
-                    <div className="center">{frames.length > 0 ? `${i + 1}/${frames.length}` : "-"}</div>
-                    <Button variant="outline-primary" onClick={() => {
-                        this.setState((prevState) => ({ i: Math.min(prevState.frames.length - 1, prevState.i + 1) }));
-                    }}>&gt;</Button>
-                    <div className="form-check form-switch center">
-                    <label className="form-check-label">
-                        <input className="form-check-input" checked={this.state.automaticAnimation} onChange={() => this.setState((prevState) => ({ automaticAnimation: !prevState.automaticAnimation }))} type="checkbox" id="lexerAutoAnim"/>
-                            Automatic Animation
-                    </label>
-                    </div>
-                    <Button size="sm" variant="outline-secondary" disabled={!valid || !lexerNfa} onClick={() => this.downloadDiagram()}>Download PNG</Button>
+            </div>}
+            {fullScreenDiagram
+                ? <div className="fullScreenOverlay">
+                    {diagramSection}
+                    <div className="fullScreenStatePanel">{result}</div>
                 </div>
-                {diagram}
-            </div>
+                : diagramSection}
         </div>;
     }
 }

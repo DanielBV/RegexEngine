@@ -1,4 +1,3 @@
-import parseRegex from "../grammar/parser";
 import { ConversionBuilder } from "./conversions";
 import { ComputeMemory, EngineNFA, GroupId } from "./nfa";
 
@@ -40,9 +39,8 @@ export class NFARegex {
 
     constructor (regex: string, iterative: boolean = true) {
         this.source = regex;
-        const ast = parseRegex(regex);
         const cb = new ConversionBuilder( () => new EngineNFA());
-        this.nfa = cb.regexToNFA(ast);
+        this.nfa = cb.regexToNFA(regex);
         this.iterative = iterative;
     }
 

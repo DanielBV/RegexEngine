@@ -43,9 +43,9 @@ export class Lexer {
         let pos = 0;
         while (pos < text.length) {
             const result = nextToken(this.lexerNfa, text, pos);
-            // A zero-length match (e.g. from a pattern like `a*`) would never
-            // consume input, so treat it the same as "no match" to avoid
-            // looping forever at the same position.
+            // Guards against infinite loops. A regex like a* can generate an empty token, leading to an infinite loop.
+            // Why an error and not just return? If pos < text.length then there is still text remaining, but if the longest token we can match is empty, 
+            // then the remaining of the text is not tokenizable
             if (!result || result.endPos === pos) {
                 throw new LexerError(pos, text);
             }

@@ -1,18 +1,29 @@
 import { AtomicPattern, CaretAnchor, CharacterClass, ComplexClass, DollarAnchor, DotPattern, Regex, RegexAlternative } from "../grammar/ast";
 import { ASTERISK, LAZY_ASTERISK, OPTIONAL, PLUS, LAZY_PLUS, LAZY_OPTIONAL } from "../grammar/astBuilder";
+import parseRegex from "../grammar/parser";
 import { EngineNFA, EPSILON, GroupId } from "./nfa";
 import {CharacterMatcher, DotMatcher, EndOfInputMatcher, NegatedMatcher, PositiveMatcher, StartOfInputMatcher} from './matchers';
 
 
-let i = 0;
-function newState(): string {
-    const c = `q${i}`;
-    i++;
-    return c;
+/**
+ * Generates the sequential state names a ConversionBuilder assigns while
+ * compiling a regex (q0, q1, ...). Pluggable so multiple regexes can be
+ * compiled through the same namer and come out with non-colliding names
+ * from the start - e.g. buildLexerNFA shares one namer across every token
+ * rule's ConversionBuilder call, so their NFAs never need renaming/cloning
+ * before being merged into one combined NFA.
+ */
+export interface StateNamer {
+    next(): string;
+    back(): void;
 }
 
-function stateBack() {
-    i -= 1;
+export function createStateNamer(prefix: string = "q"): StateNamer {
+    let i = 0;
+    return {
+        next: () => `${prefix}${i++}`,
+        back: () => { i -= 1; },
+    };
 }
 
 let g = 0;
@@ -26,9 +37,6 @@ function resetGroupNumbers() {
     g = 0;
 }
 
-function resetStateNumbers() {
-    i = 0;
-}
 const EPSILON_MATCHER = new CharacterMatcher(EPSILON);
 
 const wordLambda = (char: string) => (char >= "a" && char <= "z") || (char >= "A" && char <= "Z") ||  (char >= "0" && char <= "9") || char === "_";
@@ -54,15 +62,45 @@ function getClassMatcher(clazz: string): PositiveMatcher | NegatedMatcher {
 
 export class ConversionBuilder {
     nfaFactory: () => EngineNFA;
+    private sharedStateNamer?: StateNamer;
+    private stateNamer: StateNamer;
 
-    constructor(nfaFactory: () => EngineNFA) {
+    /**
+     * @param stateNamer Optional shared namer. When provided, state names keep
+     * incrementing across every regexToNFA() call made with this builder (and
+     * never reset) - use this to compile several regexes into one shared
+     * naming namespace, like buildLexerNFA does for its token rules. When
+     * omitted (the regex engine's normal use), each regexToNFA() call gets
+     * its own fresh namer starting back at q0.
+     */
+    constructor(nfaFactory: () => EngineNFA, stateNamer?: StateNamer) {
         this.nfaFactory = nfaFactory;
+        this.sharedStateNamer = stateNamer;
+        this.stateNamer = stateNamer ?? createStateNamer();
     }
 
-    regexToNFA(regexAST: Regex | RegexAlternative): EngineNFA {
-        resetStateNumbers();
+    /**
+     * Compiles an already-parsed AST into an NFA.
+     */
+    regexToNFA(regexAST: Regex | RegexAlternative): EngineNFA;
+    /**
+     * Parses `pattern` and compiles the result into an NFA - a shorthand for
+     * regexToNFA(parseRegex(pattern)).
+     */
+    regexToNFA(pattern: string): EngineNFA;
+    regexToNFA(input: string | Regex | RegexAlternative): EngineNFA {
+        const regexAST = typeof input === "string" ? parseRegex(input) : input;
+        this.stateNamer = this.sharedStateNamer ?? createStateNamer();
         resetGroupNumbers();
         return this._regexToNFA(regexAST);
+    }
+
+    private newState(): string {
+        return this.stateNamer.next();
+    }
+
+    private stateBack() {
+        this.stateNamer.back();
     }
 
     _regexToNFA(regexAST: Regex | RegexAlternative): EngineNFA {
@@ -106,7 +144,7 @@ export class ConversionBuilder {
                   just decrease the current state number. But this shouldn't be done for the first node (I don't want a q-1 state)
             */
             if (isFirst) isFirst = false;
-            else stateBack();
+            else this.stateBack();
 
             if (c.quantifier === ASTERISK || c.quantifier === LAZY_ASTERISK) {
                 base = this._asterisk(() => baseBuilder(), c.quantifier === LAZY_ASTERISK);
@@ -140,9 +178,9 @@ export class ConversionBuilder {
     }
 
     _asteriskplus(builder: () => EngineNFA, lazy: boolean, asterisk: boolean): EngineNFA {
-        const newInit = newState();
+        const newInit = this.newState();
         const base = builder();
-        const newEnd = newState();
+        const newEnd = this.newState();
         base.addState(newInit); base.addState(newEnd);
         const initialState = base.initialState as string;
         const endingState = (base.endingStates as string[])[0];
@@ -189,8 +227,8 @@ export class ConversionBuilder {
 
     _oneStepNFA(matcher: CharacterMatcher | DotMatcher | EndOfInputMatcher | StartOfInputMatcher | NegatedMatcher | PositiveMatcher): EngineNFA {
         const nfa = this.nfaFactory();
-        let a = newState();
-        let b = newState();
+        let a = this.newState();
+        let b = this.newState();
         nfa.declareStates(a,b);
         nfa.setInitialState(a);
         nfa.setEndingStates([b]);
@@ -203,7 +241,7 @@ export class ConversionBuilder {
          // You have to define a concrete group name before going to any subnode so that the order of the group numbers is ascending.
          const groupName: GroupId | null = alternativeAst.isCapturingGroup() ? (alternativeAst.groupName || newGroup()) : null;
         const nfa = this.nfaFactory();
-        const start = newState();
+        const start = this.newState();
         nfa.addState(start);
         nfa.setInitialState(start);
         const endingStates: string[] = [];
@@ -212,7 +250,7 @@ export class ConversionBuilder {
             endingStates.push(...(tmp.endingStates as string[]));
             nfa.thompsonAppendNFA(tmp, start);
         }
-        const end = newState();
+        const end = this.newState();
         nfa.addState(end);
         endingStates.forEach(x => nfa.addTransition(x, end, EPSILON_MATCHER));
         nfa.setEndingStates([end]);

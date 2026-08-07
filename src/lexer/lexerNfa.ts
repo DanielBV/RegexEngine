@@ -1,5 +1,4 @@
-import parseRegex from "../grammar/parser";
-import { ConversionBuilder } from "../engine/conversions";
+import { ConversionBuilder, createStateNamer } from "../engine/conversions";
 import { EngineNFA, EPSILON, NFA } from "../engine/nfa";
 import { CharacterMatcher } from "../engine/matchers";
 
@@ -15,7 +14,7 @@ export interface TokenTag {
 }
 
 /**
- * The combined automaton backing a lexer: a plain NFA (no capturing groups,
+ * The lexerNFA automaton backing a lexer: a plain NFA (no capturing groups,
  * no backtracking compute methods - those are EngineNFA-specific and
  * meaningless here) plus which token each accepting state belongs to.
  * Simulated by simulate.ts's subset-construction nextToken, not by any
@@ -34,12 +33,10 @@ export class LexerNFA extends NFA {
  * Combines multiple token patterns into a single NFA, tagging each pattern's
  * accepting state with the token type it belongs to.
  *
- * Each pattern is compiled independently via the regex engine's own
- * ConversionBuilder, which names states starting from "q0" every time (its
- * counters are module-level globals reset per regexToNFA call). Merging those
- * NFAs as-is would silently collide, so every pattern's states are first
- * cloned into a single shared naming namespace before being folded into the
- * combined NFA.
+ * Each pattern is compiled independently, but through one ConversionBuilder
+ * sharing a single state namer ("s0", "s1", ...) across every rule - so
+ * every rule's states are already unique by the time they come out, no
+ * post-hoc renaming/cloning needed before folding them into the lexerNFA NFA.
  *
  * @param {Array<{name: string, pattern: string}>} tokenRules Ordered list of
  *  token definitions. Array order establishes priority (index 0 = highest),
@@ -47,34 +44,28 @@ export class LexerNFA extends NFA {
  *  (longest) length of input.
  */
 export function buildLexerNFA(tokenRules: TokenRule[]): LexerNFA {
-    let counter = 0;
-    const nextName = () => `s${counter++}`;
+    const lexerNFA = new LexerNFA();
+    const stateNamer = createStateNamer("q"); // "q" is the prefix. States will be q0, q1, q2...
+    
+    const start = stateNamer.next();
+    lexerNFA.addState(start);
+    lexerNFA.setInitialState(start);
 
-    const combined = new LexerNFA();
-    const start = nextName();
-    combined.addState(start);
-    combined.setInitialState(start);
-
-    const cb = new ConversionBuilder(() => new EngineNFA());
+    const cb = new ConversionBuilder(() => new EngineNFA(), stateNamer);
 
     tokenRules.forEach((rule, priority) => {
-        const ast = parseRegex(rule.pattern);
-        const rawNfa = cb.regexToNFA(ast);
-        const cloned = EngineNFA.clone(rawNfa, nextName);
+        const ruleNfa = cb.regexToNFA(rule.pattern);
 
-        for (const stateName in cloned.states) {
-            combined.states[stateName] = cloned.states[stateName];
+        for (const stateName in ruleNfa.states) {
+            lexerNFA.states[stateName] = ruleNfa.states[stateName];
         }
-        combined.addTransition(start, cloned.initialState as string, new CharacterMatcher(EPSILON));
+        lexerNFA.addTransition(start, ruleNfa.initialState as string, new CharacterMatcher(EPSILON));
 
-        // regexToNFA always produces exactly one ending state: every
-        // construction helper in conversions.js (_oneStepNFA, _asteriskplus,
-        // _alternativeToNFA, _singleRegexToNFA) resolves to a single-ending
-        // -state fragment.
-        const [endState] = cloned.endingStates as string[];
-        combined.tokenTypeByEndState[endState] = { name: rule.name, priority };
+        for (const endState of ruleNfa.endingStates as string[]) {
+            lexerNFA.tokenTypeByEndState[endState] = { name: rule.name, priority };
+        }
     });
 
-    combined.setEndingStates(Object.keys(combined.tokenTypeByEndState));
-    return combined;
+    lexerNFA.setEndingStates(Object.keys(lexerNFA.tokenTypeByEndState));
+    return lexerNFA;
 }
