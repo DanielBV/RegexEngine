@@ -9,7 +9,6 @@ module.exports = {
        page1: path.join(__dirname, "/src/index.tsx"),
        page2: path.join(__dirname, "/src/animation.tsx"),
        page3: path.join(__dirname, "/src/lexerAnimation.tsx"),
-       page4: path.join(__dirname, "/src/parserComparison.tsx"),
    },
    output: {
         filename: "[name]/build.js",
@@ -42,11 +41,6 @@ module.exports = {
         template: './src/lexerAnimation.html',
         filename: 'lexerAnimation.html',
         chunks: ['page3']
-      }),
-      new HtmlWebpackPlugin({
-        template: './src/parserComparison.html',
-        filename: 'parserComparison.html',
-        chunks: ['page4']
       }),
       new CleanWebpackPlugin(),
       new MiniCssExtractPlugin({      filename: "[name].[contenthash].css",    }),

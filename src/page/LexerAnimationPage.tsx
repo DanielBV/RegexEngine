@@ -192,7 +192,6 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
                 <Nav>
                 <Nav.Link href="./">Main Tool</Nav.Link>
                 <Nav.Link href="./animation.html">Animation</Nav.Link>
-                <Nav.Link href="./parserComparison.html">Parser</Nav.Link>
                 </Nav>
                 <Nav className="me-auto">
                 <Nav.Link href="https://github.com/DanielBV/RegexEngine">Github</Nav.Link>

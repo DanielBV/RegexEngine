@@ -114,7 +114,6 @@ export default class AnimationPage extends React.Component<{}, AnimationPageStat
                 <Nav>
                 <Nav.Link href="./">Main Tool</Nav.Link>
                 <Nav.Link href="./lexerAnimation.html">Lexer</Nav.Link>
-               {false} ? <Nav.Link href="./parserComparison.html">Parser</Nav.Link> : <></>
                 </Nav>
                 <Nav className="me-auto">
                 <Nav.Link href="https://github.com/DanielBV/RegexEngine">Github</Nav.Link>

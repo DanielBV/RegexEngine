@@ -177,7 +177,6 @@ export default class MainPage extends React.Component<{}, MainPageState> {
                 <Nav>
                 <Nav.Link href="./animation.html">Animation</Nav.Link>
                 <Nav.Link href="./lexerAnimation.html">Lexer</Nav.Link>
-                <Nav.Link href="./parserComparison.html">Parser</Nav.Link>
                 </Nav>
                 <Nav className="me-auto">
                 <Nav.Link href="https://github.com/DanielBV/RegexEngine">Github</Nav.Link>
