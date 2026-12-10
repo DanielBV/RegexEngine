@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MonacoEditor from "react-monaco-editor";
-import "./playground.css";
+import "./app.css";
 import { compileGrammar, GrammarError, GrammarRule } from "../lexer/grammar";
 import { traceTokenize, TraceTokenizeResult, TokenizeTraceFrame } from "../lexer/trace";
 import { LexerRuleError } from "../lexer/lexerNfa";
-import { VizWrapper } from "./visualization/vizwrapper";
 import { lexerNfaToDot } from "./visualization/lexerToDot";
-import { downloadDiagramPng } from "./visualization/downloadDiagram";
-import { PanZoom } from "./PanZoom";
+import { AppBar } from "./shell/AppBar";
+import { DiagramPane } from "./shell/DiagramPane";
+import { Timeline, usePlayer } from "./shell/Timeline";
+import { useDebounced } from "./shell/hooks";
 
 // Lexer animation: rules are written in a small ANTLR4-like grammar (see src/lexer/grammar.ts) and the page
 // shows, step by step, how the combined NFA tokenizes the input.
@@ -96,15 +97,6 @@ function readHash(): { grammar: string; text: string } | null {
     }
 }
 
-function useDebounced<T>(value: T, ms: number): T {
-    const [debounced, setDebounced] = useState(value);
-    useEffect(() => {
-        const id = setTimeout(() => setDebounced(value), ms);
-        return () => clearTimeout(id);
-    }, [value, ms]);
-    return debounced;
-}
-
 let languageRegistered = false;
 function setupMonaco(monaco: any) {
     if (languageRegistered) return;
@@ -174,12 +166,8 @@ export default function LexerAnimationPage() {
     const initial = useMemo(() => readHash(), []);
     const [grammar, setGrammar] = useState(initial ? initial.grammar : EXAMPLES[0].grammar);
     const [text, setText] = useState(initial ? initial.text : EXAMPLES[0].text);
-    const [i, setI] = useState(0);
-    const [playing, setPlaying] = useState(false);
-    const [speed, setSpeed] = useState(1);
     const [copied, setCopied] = useState(false);
     const [editorReady, setEditorReady] = useState(false);
-    const [fullScreen, setFullScreen] = useState(false);
     const editorRef = useRef<any>(null);
     const monacoRef = useRef<any>(null);
     const decorationIds = useRef<string[]>([]);
@@ -189,13 +177,11 @@ export default function LexerAnimationPage() {
     const committed = useDebounced(pending, 150);
     const shownText = committed.text;
     const analysis = useMemo(() => analyze(committed.grammar, committed.text), [committed]);
-    const [diagramError, setDiagramError] = useState<string | null>(null);
-    useEffect(() => { if (!analysis.trace) setDiagramError(null); }, [analysis.trace]);
     const { rules, trace, problem } = analysis;
     const colors = useMemo(() => colorIndexes(rules), [rules]);
     const frames: TokenizeTraceFrame[] = trace ? trace.frames : [];
     const lastFrame = frames.length - 1;
-    const index = Math.min(i, Math.max(0, lastFrame));
+    const { index, setI, playing, setPlaying, speed, setSpeed, step, toggle } = usePlayer(frames.length);
     const frame: TokenizeTraceFrame | undefined = frames[index];
 
     const colorClass = (ruleIndex: number) => (colors[ruleIndex] === null || colors[ruleIndex] === undefined ? "skip" : "c" + colors[ruleIndex]);
@@ -204,32 +190,6 @@ export default function LexerAnimationPage() {
     useEffect(() => {
         window.history.replaceState(null, "", "#" + encodeURIComponent(JSON.stringify({ g: grammar, t: text })));
     }, [grammar, text]);
-
-    useEffect(() => {
-        if (!playing) return;
-        const id = setInterval(() => setI((prev) => Math.min(prev + 1, lastFrame)), 700 / speed);
-        return () => clearInterval(id);
-    }, [playing, speed, lastFrame]);
-    useEffect(() => {
-        if (playing && index >= lastFrame) setPlaying(false);
-    }, [playing, index, lastFrame]);
-
-    const step = useCallback((delta: number) => setI((prev) => Math.max(0, Math.min(prev + delta, lastFrame))), [lastFrame]);
-
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") { setFullScreen(false); return; }
-            const target = e.target as HTMLElement;
-            if (target && target.closest && target.closest(".monaco-editor, textarea, select, input, .panzoom")) return;
-            if (e.key === "ArrowRight") { step(1); e.preventDefault(); }
-            else if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); }
-            else if (e.key === "Home") { setI(0); e.preventDefault(); }
-            else if (e.key === "End") { setI(lastFrame); e.preventDefault(); }
-            else if (e.key === " ") { setPlaying((p) => !p); e.preventDefault(); }
-        };
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [step, lastFrame]);
 
     // Derived view of the current token attempt.
     const view = useMemo(() => {
@@ -297,12 +257,6 @@ export default function LexerAnimationPage() {
         setPlaying(false);
     };
 
-    const downloadDiagram = () => {
-        if (!trace) return;
-        // No frame: a plain snapshot of the automaton, independent of the current step.
-        downloadDiagramPng(lexerNfaToDot(trace.lexerNfa), "lexer-nfa.png").catch((error) => console.error(error));
-    };
-
     const copyLink = () => {
         const done = () => { setCopied(true); setTimeout(() => setCopied(false), 1500); };
         if (navigator.clipboard) navigator.clipboard.writeText(window.location.href).then(done, done);
@@ -348,24 +302,19 @@ export default function LexerAnimationPage() {
     const tokenChips = view ? view.tokens.slice(0, view.doneCount) : [];
     const ticks = frames.map((f, idx) => ({ f, idx })).filter(({ f }) => f.type !== "advance");
 
-    return <div className="pg">
-        <header className="pgBar">
-            <div className="pgBrand"><strong>Regex Engine</strong><span>Lexer</span></div>
-            <nav>
-                <a href="./">Main tool</a>
-                <a href="./animation.html">Animation</a>
-                <a href="https://github.com/DanielBV/RegexEngine">GitHub</a>
-            </nav>
-            <div className="pgTools">
-                <label>Example
-                    <select aria-label="Load an example" onChange={(e) => loadExample(parseInt(e.target.value, 10))} defaultValue="">
-                        <option value="" disabled>Choose…</option>
-                        {EXAMPLES.map((ex, idx) => <option key={ex.name} value={idx}>{ex.name}</option>)}
-                    </select>
-                </label>
-                <button className="btn" onClick={copyLink}>{copied ? "Link copied" : "Copy link"}</button>
-            </div>
-        </header>
+    const lexerDot = trace ? lexerNfaToDot(trace.lexerNfa, frame) : null;
+    const plainDot = useMemo(() => (trace ? lexerNfaToDot(trace.lexerNfa) : null), [trace]);
+
+    return <div className="pg hasTimeline">
+        <AppBar current="lexer">
+            <label>Example
+                <select aria-label="Load an example" onChange={(e) => loadExample(parseInt(e.target.value, 10))} defaultValue="">
+                    <option value="" disabled>Choose…</option>
+                    {EXAMPLES.map((ex, idx) => <option key={ex.name} value={idx}>{ex.name}</option>)}
+                </select>
+            </label>
+            <button className="btn" onClick={copyLink}>{copied ? "Link copied" : "Copy link"}</button>
+        </AppBar>
         <main className="pgGrid">
             <section className="pane paneGrammar" aria-label="Grammar">
                 <h2>Grammar <span className={"status " + (problem ? "bad" : "ok")}>{problem ? "1 problem" : rules.length + " rule" + (rules.length === 1 ? "" : "s")}</span></h2>
@@ -383,22 +332,9 @@ export default function LexerAnimationPage() {
                 <div className="problem" role="status">{problem ? problem.message : ""}</div>
             </section>
 
-            <section className={"pane paneDiagram" + (fullScreen ? " isFull" : "")} aria-label="Combined NFA">
-                <h2>Combined NFA
-                    <span className="paneTools">
-                        <span className="status">{frame ? "state " + (index + 1) + " of " + frames.length : ""}</span>
-                        <button className="btn small" disabled={!trace} onClick={downloadDiagram}>Download PNG</button>
-                        <button className="btn small" aria-pressed={fullScreen} onClick={() => setFullScreen(!fullScreen)}>{fullScreen ? "Exit full screen" : "Full screen"}</button>
-                    </span>
-                </h2>
-                {fullScreen ? <p className="fullExplain" aria-live="polite">{explain}</p> : null}
-                {trace
-                    ? <div className="diagram">
-                        <PanZoom resetKey={committed.grammar}><VizWrapper dot={lexerNfaToDot(trace.lexerNfa, frame)} onError={setDiagramError} /></PanZoom>
-                        {diagramError ? <div className="diagramError" role="alert">The diagram could not be drawn: {diagramError}</div> : null}
-                    </div>
-                    : <div className="diagram"><div className="empty">The automaton appears here once the grammar compiles.</div></div>}
-            </section>
+            <DiagramPane title="Combined NFA" status={frame ? "state " + (index + 1) + " of " + frames.length : ""}
+                dot={lexerDot} downloadDot={plainDot} filename="lexer-nfa.png" resetKey={committed.grammar}
+                emptyText="The automaton appears here once the grammar compiles." fullScreenNote={explain} />
 
             <section className="pane paneInput" aria-label="Input">
                 <h2>Input</h2>
@@ -446,25 +382,12 @@ export default function LexerAnimationPage() {
                 </div>
             </section>
 
-            <footer className="pgTimeline">
-                <button className="btn" disabled={frames.length === 0} onClick={() => step(-1)} aria-label="Previous step">←</button>
-                <button className="btn primary" disabled={frames.length === 0} onClick={() => { if (index >= lastFrame) setI(0); setPlaying(!playing); }} aria-label={playing ? "Pause" : "Play"}>{playing ? "Pause" : "Play"}</button>
-                <button className="btn" disabled={frames.length === 0} onClick={() => step(1)} aria-label="Next step">→</button>
-                <div className="timeline">
-                    <div className="ticks" aria-hidden="true">
-                        {frames.length > 1 && ticks.map(({ f, idx }) => {
-                            const tokenRule = trace && f.type === "tokenAccepted" && f.best ? f.best.token.priority : -1;
-                            return <span key={idx} className={"tick " + (f.type === "error" ? "err" : tokenRule >= 0 ? colorClass(tokenRule) : "")} style={{ left: (idx / (frames.length - 1) * 100) + "%" }} />;
-                        })}
-                    </div>
-                    <input type="range" min={0} max={Math.max(0, lastFrame)} value={index} disabled={frames.length === 0} aria-label="Step" onChange={(e) => { setI(parseInt(e.target.value, 10)); setPlaying(false); }} />
-                </div>
-                <span className="counter">{frames.length > 0 ? (index + 1) + " / " + frames.length : "-"}</span>
-                <label className="kbd">Speed <select aria-label="Playback speed" value={speed} onChange={(e) => setSpeed(parseFloat(e.target.value))}>
-                    <option value={0.5}>0.5×</option><option value={1}>1×</option><option value={2}>2×</option><option value={4}>4×</option>
-                </select></label>
-                <span className="kbd">← → step · Space play · Home/End</span>
-            </footer>
+            <Timeline count={frames.length} index={index} playing={playing} speed={speed} onStep={step} onToggle={toggle}
+                onSeek={(n) => { setI(n); setPlaying(false); }} onSpeed={setSpeed}
+                ticks={ticks.map(({ f, idx }) => {
+                    const tokenRule = trace && f.type === "tokenAccepted" && f.best ? f.best.token.priority : -1;
+                    return { index: idx, className: f.type === "error" ? "err" : tokenRule >= 0 ? colorClass(tokenRule) : "" };
+                })} />
         </main>
     </div>;
 }
