@@ -25,10 +25,37 @@ The tests are built with jest.
 npm run test
 ```
 
+## Lexer
+The engine can also be used as a tokenizer. A `Lexer` takes an ordered list of token rules (a name and a pattern written with the syntax below), combines them into a single NFA and splits the input into tokens:
+```
+import { Lexer } from "./src/lexer";
+
+const lexer = new Lexer([
+    { name: "CONST", pattern: "const" },
+    { name: "NUMBER", pattern: "\\d+" },
+    { name: "IDENTIFIER", pattern: "[a-zA-Z]\\w*" },
+    { name: "WS", pattern: " +" },
+]);
+lexer.tokenize("const x 42").map(t => `${t.type}:${t.text}`);
+// [ "CONST:const", "WS: ", "IDENTIFIER:x", "WS: ", "NUMBER:42" ]
+```
+There is a page to watch it work step by step: `/lexerAnimation.html`.
+
+How it behaves:
+* **Maximal munch**: at each position the rule that matches the longest text wins, so `constant` is one `IDENTIFIER` and not `CONST` followed by `ant`.
+* **Priority**: if several rules match the same longest text, the one declared first wins. List keywords before the identifier rule.
+* **No match**: if no rule matches at some position (or the longest match is empty) `tokenize` throws a `LexerError` with `pos`, `line` and `column`.
+* **Invalid rules**: an empty name, an empty pattern or a pattern with a syntax error throws a `LexerRuleError` that names the rule.
+* **Anchors are literals**: `^` and `$` in a token pattern match the characters `^` and `$` (inside `[^...]` the `^` still negates). A lexer already knows where each token starts, so anchors have no use.
+* **Captures and laziness**: groups work, but they aren't reported, and lazy quantifiers behave like greedy ones because the longest match always wins.
+* `.` doesn't match line breaks, so a rule is needed for them (a real newline character is a valid pattern).
+
+Known limitation: the input is read by UTF-16 code unit, so a character outside the Basic Multilingual Plane (an emoji, for instance) is seen as two characters. The regex engine has the same limitation.
+
 ## About the page
 This project includes a page to test and visualize the regex. 
 ![Regex engine page](./img/page.png)
-It also has an animation page (`/animation.html`) to visualize the NFA in action.
+It also has an animation page (`/animation.html`) to visualize the NFA in action, and a lexer animation page (`/lexerAnimation.html`).
 ![Regex engine working animation](./img/animation.gif)
 
 

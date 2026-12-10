@@ -5,6 +5,7 @@ module.exports = [{
     entry: {
         page1: path.join(__dirname, "/src/index.tsx"),
         page2: path.join(__dirname, "/src/animation.tsx"),
+        page3: path.join(__dirname, "/src/lexerAnimation.tsx"),
     },
    output: {
     filename: "[name]/build.js",
@@ -32,6 +33,11 @@ module.exports = [{
     template: './src/animation.html',
     filename: 'animation.html',
     chunks: ['page2']
+  }),
+  new HtmlWebpackPlugin({
+    template: './src/lexerAnimation.html',
+    filename: 'lexerAnimation.html',
+    chunks: ['page3']
   }),
   new webpack.DefinePlugin({
     'process.env.VERSION': JSON.stringify(require("./package.json").version)
