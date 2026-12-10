@@ -193,4 +193,15 @@ describe("lexerNfaToDot", () => {
         expect(plain).toContain("B");
         expect(() => lexerNfaToDot(lexerNfa, frames[1])).not.toThrow();
     });
+
+    it("escapes double quotes and backslashes in transition labels", () => {
+        const { lexerNfa } = traceTokenize([{ name: "Q", pattern: '"a\\\\' }], '"a\\');
+        const dot = lexerNfaToDot(lexerNfa);
+        expect(dot).toContain('label = "\\""');
+        expect(dot).toContain('label = "\\\\"');
+        // every label is a complete quoted string
+        for (const line of dot.split("\n").filter((l) => l.includes("label = "))) {
+            expect(line).toMatch(/label = "(?:[^"\\]|\\.)*"\]/);
+        }
+    });
 });

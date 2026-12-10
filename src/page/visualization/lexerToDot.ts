@@ -2,7 +2,8 @@ import { LexerNFA } from "../../lexer/lexerNfa";
 import { TokenizeTraceFrame } from "../../lexer/trace";
 
 function escapeAndPrettify(name: string): string {
-    return name === " " ? "space" : name.replaceAll(/\\/g, "\\\\");
+    // Backslashes and double quotes would break out of the quoted DOT label.
+    return name === " " ? "space" : name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 /**
