@@ -2371,7 +2371,7 @@
 	width: 6px;
 }
 
-/* Lexer playground prototype. Self-contained: does not import the shared style.css or Bootstrap. */
+/* Styles shared by every page: app bar, panes, diagram, timeline, rule/match colors. Self-contained, no Bootstrap. */
 :root{
   --surface:#fbfaf7; --surface-2:#f3f1ea; --ink:#1d1d1b; --ink-2:#5f5e57; --ink-3:#8a877d;
   --line:#e3e0d8; --accent:#3b5bdb; --danger:#c92a2a; --ok:#0b7a57;
@@ -2480,7 +2480,7 @@ table.cands tr.dead td{color:var(--ink-3)}
 
 .paneTools{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0}
 .btn.small{padding:2px 9px;font-size:12px}
-.paneDiagram.isFull{position:fixed;left:0;right:0;top:0;bottom:58px;z-index:20;padding:12px 18px}
+.paneDiagram.isFull{position:fixed;left:0;right:0;top:0;bottom:0;z-index:20;padding:12px 18px}
 .paneDiagram.isFull .diagram{border-color:var(--line)}
 .fullExplain{margin:0 0 10px;font-size:14px}
 .fullExplain .err{color:var(--danger)}
@@ -2495,4 +2495,58 @@ table.cands tr.dead td{color:var(--ink-3)}
 .pzLevel{min-width:40px;text-align:center;font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:12px}
 .pzHint{position:absolute;left:12px;bottom:10px;font-size:11.5px;color:var(--ink-3);pointer-events:none;opacity:.9}
 .diagramError{position:absolute;left:12px;right:12px;top:12px;z-index:3;padding:8px 12px;border:1px solid var(--danger);border-radius:6px;background:#fff5f5;color:var(--danger);font-size:13px}
+
+/* Shared bar: version label and current page */
+.pgVersion{color:var(--ink-3);font-size:12px;font-variant-numeric:tabular-nums}
+.pgBar nav a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.pgBar nav{align-self:stretch;align-items:center}
+.pgBar nav a{display:flex;align-items:center;height:100%;padding:0}
+
+/* Layouts that are not the lexer's 2x2 grid */
+.pgGrid.three{grid-template-rows:auto minmax(0,1fr) minmax(130px,.55fr)}
+.pgGrid.three .paneRegex{grid-column:1;grid-row:1}
+.pgGrid.three .paneText{grid-column:1;grid-row:2}
+.pgGrid.three .paneMatches{grid-column:1;grid-row:3}
+.pgGrid.three .paneDiagram{grid-column:2;grid-row:1 / span 3}
+.pgGrid.four{grid-template-rows:auto minmax(0,1fr) minmax(120px,auto) auto}
+.pgGrid.four .paneRegex{grid-column:1;grid-row:1}
+.pgGrid.four .paneText{grid-column:1;grid-row:2}
+.pgGrid.four .paneState{grid-column:1;grid-row:3}
+.pgGrid.four .paneDiagram{grid-column:2;grid-row:1 / span 3}
+.pgGrid.four .pgTimeline{grid-row:4}
+
+input.line{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-family:var(--mono);font-size:14px;background:#fff;color:var(--ink)}
+input.line[aria-invalid="true"]{border-color:var(--danger)}
+.pane .hint{margin:8px 0 0;color:var(--ink-3);font-size:12.5px}
+.paneText textarea.input{flex:none;height:76px;resize:vertical}
+.matchBody{flex:1;min-height:0;overflow:auto}
+.chipButton{cursor:pointer;border:0;color:inherit;font-family:var(--mono)}
+.chipButton[aria-pressed="true"]{box-shadow:inset 0 -2px 0 var(--solid),0 0 0 2px var(--ink)}
+.chip .range{color:var(--ink-3);font-size:11px}
+table.groups{margin-top:8px;max-width:420px}
+
+/* Match highlights inside Monaco */
+.monaco-editor .mt{background:var(--tint)}
+.monaco-editor .mtSel{box-shadow:0 0 0 1.5px var(--solid)}
+.monaco-editor .mtEol{width:100%!important}
+
+/* Animation step badge: same hues as the highlighted state in the diagram */
+.stepBadge{letter-spacing:0;text-transform:none;font-weight:600;font-size:12px;padding:1px 8px;border-radius:10px;border:1.5px solid var(--ink-3);color:var(--ink)}
+.step-advance{border-color:green}
+.step-startBacktrack{border-color:red}
+.step-backtrack{border-color:orange}
+.step-totalFailure{border-color:brown}
+.step-finished{border-color:#7ec8e3}
+.paneState .whyBody{grid-template-columns:1fr 1fr}
+
+.pgGrid.three .pane,.pgGrid.four .pane{min-width:0}
+.pgTimeline .kbd:last-child{margin-left:auto}
+@media (max-width:900px){
+  .pgGrid.three .pane,.pgGrid.four .pane{grid-column:1;grid-row:auto}
+  .pgGrid.three .paneDiagram,.pgGrid.four .paneDiagram{grid-row:auto}
+  .paneText .editorBox{flex:none;height:220px}
+  .paneState .whyBody{grid-template-columns:1fr}
+}
+
+.hasTimeline .paneDiagram.isFull{bottom:58px}
 
