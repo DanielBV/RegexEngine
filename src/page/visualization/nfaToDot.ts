@@ -1,7 +1,7 @@
 import { EngineNFA } from "../../engine/nfa";
 
 function escapeAndPrettify(name: string): string {
-    return name === " " ? "space" : name.replaceAll(/\\/g, "\\\\");
+    return name === " " ? "space" : name.replaceAll(/\\/g, "\\\\").replaceAll(/"/g, '\\"');
 }
 
 export function nfaToDot(nfa: EngineNFA): string {
