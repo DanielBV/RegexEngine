@@ -1,5 +1,10 @@
 
 # Changelog
+# Unreleased
+* The main tool and the animation pages now share the design of the lexer page: same app bar (name, version, navigation), panes, pan/zoom diagram with PNG download and full screen, and timeline. Bootstrap is no longer used by any page.
+    * Main tool: matches are listed and colored, selecting one shows its groups; invalid regexes show the parser message.
+    * Animation: play/pause with speed, a timeline with ticks for dead ends and matches, a sentence explaining each step, and the progress through the text.
+    * Both pages offer examples and keep the regex and text in the URL so a link can be shared.
 # 1.7.0
 * The lexer page (`/lexerAnimation.html`) now takes the rules as a grammar (see 1.6.0) instead of a name and pattern table, and explains every step ("why this token"): which rules are alive, which were ruled out and which one wins.
     * Tokens are tinted per rule in the input, rules get a colored dot in the editor, and there is a timeline with a tick per token and keyboard shortcuts.

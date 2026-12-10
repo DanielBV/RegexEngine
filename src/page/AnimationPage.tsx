@@ -1,179 +1,140 @@
-import React from "react";
-import {animatedNFAToDot} from "./visualization/nfaToDot";
-import { VizWrapper } from "./visualization/vizwrapper";
-import Navbar from 'react-bootstrap/Navbar'
-import Nav from 'react-bootstrap/Nav'
-import 'bootstrap/dist/css/bootstrap.min.css';
-import { FormControl, InputGroup } from "react-bootstrap";
-import MonacoEditor from 'react-monaco-editor';
-import './style.css';
+import React, { useEffect, useMemo, useState } from "react";
+import "./app.css";
 import { NFARegex } from "../engine/regex";
-import { defineAndSetTheme, Editor, Monaco, MONACO_EDITOR_OPTIONS } from "./visualization/utils";
-import Button from 'react-bootstrap/Button'
 import { AnimationStep, generateAnimation } from "./loop";
+import { animatedNFAToDot, nfaToDot } from "./visualization/nfaToDot";
+import { AppBar } from "./shell/AppBar";
+import { DiagramPane } from "./shell/DiagramPane";
+import { Timeline, usePlayer } from "./shell/Timeline";
+import { readRegexHash, useCopyLink, useDebounced, writeRegexHash } from "./shell/hooks";
 
-interface AnimationPageState {
+// Animation: follows the engine step by step through the NFA for a single computation starting at position 0.
+
+interface Example { name: string; regex: string; text: string }
+
+const EXAMPLES: Example[] = [
+    { name: "Alternation and groups", regex: "((a|b)+)c", text: "abac" },
+    { name: "Backtracking", regex: "(a|ab)(c|bcd)", text: "abcd" },
+    { name: "No match", regex: "a+b", text: "aaac" },
+];
+
+type StepType = AnimationStep["type"];
+
+const STEP_LABEL: Record<StepType, string> = {
+    advance: "Advancing",
+    startBacktrack: "Dead end",
+    backtrack: "Backtracking",
+    totalFailure: "No match",
+    finished: "Match found",
+};
+
+export interface Analysis {
+    status: "empty" | "invalid" | "ok";
+    message?: string;
     loop: AnimationStep[];
-    i: number;
     regex: NFARegex | null;
-    regexSource: string;
-    string: string;
-    automaticAnimation: boolean;
 }
 
-interface ParsedRegex {
-    valid: boolean;
-    regex?: NFARegex | null;
+export function analyze(regexSource: string, text: string): Analysis {
+    if (regexSource === "") return { status: "empty", loop: [], regex: null };
+    try {
+        const regex = new NFARegex(regexSource);
+        return { status: "ok", loop: generateAnimation(regex, text), regex };
+    } catch (e) {
+        return { status: "invalid", message: e instanceof Error && e.message ? e.message : "This is not a valid regex.", loop: [], regex: null };
+    }
 }
 
-export default class AnimationPage extends React.Component<{}, AnimationPageState> {
-    decorator: any[];
-    resultComponent: React.RefObject<any>;
-    interval: ReturnType<typeof setInterval> | null;
-    editor?: Editor;
-    monaco?: Monaco;
+export default function AnimationPage() {
+    const initial = useMemo(() => readRegexHash(), []);
+    const [regex, setRegex] = useState(initial ? initial.regex : EXAMPLES[0].regex);
+    const [text, setText] = useState(initial ? initial.text : EXAMPLES[0].text);
+    const [copied, copyLink] = useCopyLink();
 
-    constructor(props: {}) {
-        super(props);
-        this.decorator = [];
-        const {valid, regex} = this.parseRegex("");
-        const loop: AnimationStep[] = [];
-        this.state = {loop, i: 0, regex: regex ?? null, regexSource: "", string: "", automaticAnimation: false};
-        this.interval = null;
-        this.resultComponent = React.createRef();
+    const pending = useMemo(() => ({ regex, text }), [regex, text]);
+    const committed = useDebounced(pending, 150);
+    const analysis = useMemo(() => analyze(committed.regex, committed.text), [committed]);
+    const { loop } = analysis;
+    const shownText = committed.text;
+
+    const player = usePlayer(loop.length);
+    const { index, setI, setPlaying } = player;
+    useEffect(() => { setI(0); setPlaying(false); }, [committed, setI, setPlaying]);
+    useEffect(() => { writeRegexHash(regex, text); }, [regex, text]);
+
+    const step: AnimationStep | undefined = loop[index];
+    const nfa = analysis.regex ? analysis.regex.nfa : null;
+    const dot = nfa && step ? animatedNFAToDot(nfa, step.state, step.type) : null;
+    const plainDot = useMemo(() => (nfa ? nfaToDot(nfa) : null), [nfa]);
+
+    const chars = Array.from(shownText);
+    const pos = step ? step.pos : 0;
+    const groupIds = step ? Object.keys(step.groups) : [];
+
+    let explain: React.ReactNode = "Write a regex and some text to follow the engine.";
+    if (analysis.status === "invalid") explain = <span className="err">Fix the regex to see the animation.</span>;
+    else if (step) {
+        const here = "state " + step.state + " at position " + pos;
+        if (step.type === "advance") explain = <span>Moved to <b>{step.state}</b>. {pos < chars.length ? "Next character to read: '" + chars[pos] + "'." : "The whole text has been read."}</span>;
+        else if (step.type === "startBacktrack") explain = <span>Dead end in <b>{here}</b>. The engine goes back to the last choice it can try differently.</span>;
+        else if (step.type === "backtrack") explain = <span>Backtracking through <b>{step.state}</b>, undoing steps until another path is available.</span>;
+        else if (step.type === "totalFailure") explain = <span className="err">Every path failed: the regex does not match at the start of this text.</span>;
+        else explain = <span><b>Match found:</b> {JSON.stringify(shownText.substring(0, pos))}</span>;
     }
 
-    componentDidMount() {
-        //this.interval = setInterval(() => this.tick(), 1000);
-    }
+    const loadExample = (idx: number) => { setRegex(EXAMPLES[idx].regex); setText(EXAMPLES[idx].text); };
 
-    componentDidUpdate(prevProps: {}, prevState: AnimationPageState) {
-        if (prevState.automaticAnimation !== this.state.automaticAnimation) {
-            if (this.state.automaticAnimation)  this.interval = setInterval(() => this.tick(), 1000);
-            else clearInterval(this.interval as ReturnType<typeof setInterval>);
-        }
-    }
+    return <div className="pg hasTimeline">
+        <AppBar current="animation">
+            <label>Example
+                <select aria-label="Load an example" onChange={(e) => loadExample(parseInt(e.target.value, 10))} defaultValue="">
+                    <option value="" disabled>Choose…</option>
+                    {EXAMPLES.map((ex, idx) => <option key={ex.name} value={idx}>{ex.name}</option>)}
+                </select>
+            </label>
+            <button className="btn" onClick={copyLink}>{copied ? "Link copied" : "Copy link"}</button>
+        </AppBar>
+        <main className="pgGrid four">
+            <section className="pane paneRegex" aria-label="Regex">
+                <h2>Regex <span className={"status " + (analysis.status === "invalid" ? "bad" : "ok")}>{analysis.status === "invalid" ? "invalid" : analysis.status === "ok" ? "valid" : ""}</span></h2>
+                <input className="line" aria-label="Regular expression" aria-invalid={analysis.status === "invalid"} spellCheck={false}
+                    placeholder="((a|b)+)" value={regex} onChange={(e) => setRegex(e.target.value)} />
+                <div className="problem" role="status">{analysis.status === "invalid" ? analysis.message : ""}</div>
+                <p className="hint">One computation only: the regex behaves as if it began with ^. The main tool's searches run this computation from several starting positions.</p>
+            </section>
 
-    componentWillUnmount() {
-        clearInterval(this.interval as ReturnType<typeof setInterval>);
-    }
+            <section className="pane paneText" aria-label="Text">
+                <h2>Text</h2>
+                <textarea className="input" aria-label="Text to match" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
+                <div className="strip" aria-label="Progress through the text">
+                    {shownText === "" ? <span className="empty">Type something above.</span>
+                        : chars.map((ch, idx) => {
+                            const cls = idx < pos ? "ch tok c2" : "ch rest";
+                            return <span key={idx} className={cls + (idx === pos ? " cursor" : "")}>{ch === "\n" ? <span className="nl">↵{"\n"}</span> : ch === "\t" ? "→" : ch}</span>;
+                        })}
+                </div>
+            </section>
 
-
-
-
-
-    tick() {
-        this.setState((prevState)=> {return {...prevState, i: (prevState.i + 1) % prevState.loop.length }});
-    }
-
-    parseRegex(regex: string): ParsedRegex {
-        try {
-            const _regex = new NFARegex(regex);
-            return {valid: true, regex: _regex};
-        } catch (e) {
-            console.error(e);
-            return {valid: false};
-        }
-    }
-
-    render() {
-        let diagram = null;
-        const i = this.state.i;
-        if (this.state.regex && this.state.regex.nfa) {
-            const dot = this.state.regex && this.state.regex.nfa
-                ? animatedNFAToDot(this.state.regex.nfa, this.state.loop[i].state, this.state.loop[i].type) : null;
-            diagram = (this.state.regex as any)  !== "" ? <VizWrapper dot={dot as string}></VizWrapper> : <div/>;
-        }
-
-        const editorDidMount = (editor: Editor, monaco: Monaco) => {
-            defineAndSetTheme(monaco);
-            this.editor = editor;
-            this.monaco = monaco;
-          }
-        let groups: React.ReactNode[] = [];
-        if (this.state.loop.length > 0 ) {
-            Object.keys(this.state.loop[i].groups).forEach(x => groups.push(<div>Group {x}: {this.state.loop[i].groups[x]}</div>))
-        }
-
-        const result = this.state.loop.length > 0 ? <div className="resultSection">
-            <h5 id="resultHeader">State</h5>
-                <div>Consumed input: {this.state.string.substring(0, this.state.loop[i].pos)}</div>
-                <div>Remaining input: {this.state.string.substring(this.state.loop[i].pos)}</div>
-                <div>Pos: {this.state.loop[i].pos} {["startBacktrack","backtrack"].includes(this.state.loop[i].type) ? "--- Backtracking" : null}</div>
-                {this.state.loop[i].type === "finished" ? <div> ---- Finished. Match: {this.state.string.substring(0,this.state.loop[i].pos)}</div> : null}
-                <div> Groups:
+            <section className="pane paneState" aria-label="Step">
+                <h2>Step {step ? <span className={"stepBadge step-" + step.type}>{STEP_LABEL[step.type]}</span> : null}</h2>
+                <div className="whyBody">
+                    <p className="explain" aria-live="polite">{explain}</p>
                     <div>
-                        {groups}
+                        <p className="sub">Groups</p>
+                        {groupIds.length === 0
+                            ? <span className="empty" style={{ padding: 0 }}>{step ? "None captured yet." : "-"}</span>
+                            : <table className="cands groups"><tbody>{groupIds.map((g) => <tr key={g}><td>{g}</td><td>{JSON.stringify(step!.groups[g])}</td></tr>)}</tbody></table>}
                     </div>
                 </div>
-            </div> : null;
+            </section>
 
-        return <div id="page">
-            <Navbar className="navBar" bg="dark" variant="dark">
-                <Navbar.Brand className="logo">Regex Engine {<div className="versionLabel">{process.env.VERSION}</div>}</Navbar.Brand>
-                <Nav>
-                <Nav.Link href="./">Main Tool</Nav.Link>
-                <Nav.Link href="./lexerAnimation.html">Lexer</Nav.Link>
-                </Nav>
-                <Nav className="me-auto">
-                <Nav.Link href="https://github.com/DanielBV/RegexEngine">Github</Nav.Link>
-                </Nav>
-            </Navbar>
-            <div id="content">
-                <div className="animationWarning">This page only shows the animation for a single computation. This means the regex you write has an implicit ^ anchor. Methods like 'findFirstMatch' and 'findAllMatch' run multiple computations starting at different indexes.</div>
-                        <InputGroup className="mb-3">
-                <div id="regexLabel">Regex:</div>
-                <FormControl className="regexInput"
-                aria-label="Default"
-                aria-describedby="inputGroup-sizing-default"
-                value={this.state.regexSource}  placeholder="((a|b)+)"
-                            onChange={(x: React.ChangeEvent<HTMLInputElement>) => {
-                                const {valid, regex} = this.parseRegex(x.target.value);
-                                if (!valid || x.target.value === "")
-                                    this.setState({loop:[], i: 0, regex:null, regexSource: x.target.value});
-                                else {
-                                    const loop = generateAnimation(regex as NFARegex, this.state.string);
-                                    this.setState({loop, i: 0, regex: regex ?? null,   regexSource: x.target.value});
-                                }
-                            }}
-                /></InputGroup>
+            <DiagramPane title="NFA" status={step ? "state " + step.state : ""} dot={dot} downloadDot={plainDot} filename="regex-nfa.png"
+                resetKey={committed.regex} emptyText={analysis.status === "invalid" ? "Fix the regex to see its automaton." : "The automaton appears here once you type a regex."} fullScreenNote={explain} />
 
-                <div id="inputResultContainer">
-                    <div className="textInput">
-                    <MonacoEditor
-                        language="javascript"
-                        theme="vs-light"
-                        value={this.state.string}
-                        options={MONACO_EDITOR_OPTIONS}
-                        onChange={(x) => {
-                                const loop = this.state.regex && this.state.regex.nfa ? generateAnimation(this.state.regex, x) : [];
-                                this.setState({loop, i: 0, string: x});
-                        }}
-                        editorDidMount={editorDidMount}
-                    />
-                    </div>
-                    {result}
-                </div>
-            </div>
-            <div className="diagramContainer">
-                <div id="animationHeader">
-                    <h5 className="center" id="nfaLabel">NFA</h5>
-                    <Button variant="outline-primary" onClick={() => {
-                        this.setState((prevState)=> {return {...prevState, i: Math.max(0, (prevState.i - 1)) }});
-                    }}>&lt;</Button>
-                    <div className="center">{this.state.regex && this.state.regex.nfa ? `${this.state.i+1}/${this.state.loop.length}` : "-"}</div>
-                    <Button variant="outline-primary" onClick={() => {
-                        this.setState((prevState)=> {return {...prevState, i: Math.min(prevState.loop.length-1, (prevState.i + 1)) }});
-                    }}>&gt;</Button>
-                    <div className="form-check form-switch center">
-                    <label className="form-check-label">
-                        <input className="form-check-input" checked={this.state.automaticAnimation} onChange={() => this.setState((prevState) => ({automaticAnimation: !prevState.automaticAnimation}))} type="checkbox" id="flexSwitchCheckDefault"/>
-                            Automatic Animation
-                    </label>
-                </div>
-                </div>
-                {diagram}
-            </div>
-        </div>
-    }
+            <Timeline count={loop.length} index={index} playing={player.playing} speed={player.speed} onStep={player.step} onToggle={player.toggle}
+                onSeek={(n) => { setI(n); setPlaying(false); }} onSpeed={player.setSpeed}
+                ticks={loop.map((s, idx) => ({ s, idx })).filter(({ s }) => s.type !== "advance")
+                    .map(({ s, idx }) => ({ index: idx, className: s.type === "finished" ? "c2" : "err" }))} />
+        </main>
+    </div>;
 }
