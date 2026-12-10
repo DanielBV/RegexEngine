@@ -5,6 +5,8 @@ const { Module, render } = require('viz.js/full.render.js');
 
 interface VizWrapperProps {
     dot: string;
+    // Optional: called with the Graphviz error message when the diagram can't be drawn, and with null when it is.
+    onError?: (message: string | null) => void;
 }
 
 interface VizWrapperState {
@@ -40,10 +42,11 @@ export class VizWrapper extends React.Component<VizWrapperProps, VizWrapperState
       const e = me.wrapperRef.current as HTMLDivElement;
       if (e.children.length > 0) e.removeChild(e.children[0]);
       e.appendChild(element);
+      if (me.props.onError) me.props.onError(null);
     })
     .catch((error: any) => {
-      // Possibly display the error
       console.error(error);
+      if (me.props.onError) me.props.onError(error && error.message ? String(error.message) : String(error));
     });
   }
 
