@@ -12,119 +12,118 @@ export const LAZY_OPTIONAL = Symbol("??");
 
 export class AstBuilder extends RegexVisitor {
 
-    visitMain(ctx) {
+    visitMain(ctx: any): Regex | RegexAlternative {
         return this.visit(ctx.regex());
     }
 
-    visitRegex(ctx) {
+    visitRegex(ctx: any): Regex | RegexAlternative {
         if (ctx.alternative().length === 0)
             return new Regex(this.visit(ctx.expr()));
         else {
             const main = ctx.expr().length === 0 ? this._epsilonAlternative() : new Regex(this.visit(ctx.expr()));
-            const alternatives = this.visit(ctx.alternative());
+            const alternatives: Regex[] = this.visit(ctx.alternative());
             main.nonCapturing();
             alternatives.forEach(x => x.nonCapturing());
             return new RegexAlternative(main,  ...alternatives);
         }
     }
 
-    visitAlternative(ctx) {
+    visitAlternative(ctx: any): Regex {
         if (ctx.expr().length !== 0)
             return new Regex(this.visit(ctx.expr()));
-        else 
+        else
             return this._epsilonAlternative();
     }
 
-    _epsilonAlternative() {
+    _epsilonAlternative(): Regex {
         return new Regex([new Expression(null,new AtomicPattern(EPSILON))]);
     }
 
-    visitExpr(ctx) {
+    visitExpr(ctx: any): Expression {
         return new Expression(ctx.quantifier() ? this.visit(ctx.quantifier()) : null, this.visit(ctx.subexpr()));
     }
 
-    visitAtomicPattern(ctx) {
+    visitAtomicPattern(ctx: any): AtomicPattern {
         return new AtomicPattern(ctx.getText());
     }
 
-    visitEscapedReservedAtomicPattern(ctx) {
+    visitEscapedReservedAtomicPattern(ctx: any): AtomicPattern {
         return new AtomicPattern(ctx.getText().substring(1));
     }
 
-    visitCharacterClass(ctx) {
+    visitCharacterClass(ctx: any): CharacterClass {
         return new CharacterClass(ctx.getText());
     }
 
-    visitDotPattern() {
+    visitDotPattern(): DotPattern {
         return new DotPattern();
     }
 
-    visitDollarAnchor() {
+    visitDollarAnchor(): DollarAnchor {
         return new DollarAnchor();
     }
 
-    visitCaretAnchor() {
+    visitCaretAnchor(): CaretAnchor {
         return new CaretAnchor();
     }
-    
-    visitComplexCharacterClass(ctx) {
+
+    visitComplexCharacterClass(ctx: any): ComplexClass {
         const negated = Boolean(ctx.negated);
-        const children = this.visit(ctx.complexCCPiece());
-        const single = [];
-        const ranges = [];
+        const children: string[][] = this.visit(ctx.complexCCPiece());
+        const single: string[] = [];
+        const ranges: [string, string][] = [];
         for (const c of children) {
             if (c.length === 1) single.push(c[0]);
-            else ranges.push(c);
+            else ranges.push(c as [string, string]);
         }
         return new ComplexClass(single, ranges, ctx.getText(), negated);
     }
-    
-    visitComplexClass(ctx) {
+
+    visitComplexClass(ctx: any): ComplexClass {
        return this.visit(ctx.complexCharacterClass());
     }
 
-    visitComplexCCPiece(ctx) {
+    visitComplexCCPiece(ctx: any): string[] {
         return this.visit(ctx.allowedCharInCharacterClass());
     }
 
-    visitAllowedCharInCharacterClass(ctx) {
-        const txt = ctx.getText();
+    visitAllowedCharInCharacterClass(ctx: any): string {
+        const txt: string = ctx.getText();
         return txt[0] === "\\" ? txt.substring(1) : txt;
     }
 
-    visitAsteriskQuantifier() {
+    visitAsteriskQuantifier(): symbol {
         return ASTERISK;
     }
 
-    visitQuestionQuantifier() {
+    visitQuestionQuantifier(): symbol {
         return OPTIONAL;
     }
 
-    visitLazyAsteriskQuantifier() {
+    visitLazyAsteriskQuantifier(): symbol {
         return LAZY_ASTERISK;
     }
 
-    visitLazyPlusQuantifier() {
+    visitLazyPlusQuantifier(): symbol {
         return LAZY_PLUS;
     }
 
-    visitLazyQuestionQuantifier() {
+    visitLazyQuestionQuantifier(): symbol {
         return LAZY_OPTIONAL;
     }
-    
-    visitGroupPattern(ctx) {
+
+    visitGroupPattern(ctx: any): Regex | RegexAlternative {
         return this.visit(ctx.regexGroup());
     }
 
-    visitRegexGroup(ctx) {
+    visitRegexGroup(ctx: any): Regex | RegexAlternative {
         const alternative = this.visit(ctx.regex());
-        alternative.groupName = ctx.name.map(x => x.text).join("");
+        alternative.groupName = ctx.name.map((x: any) => x.text).join("");
         if (ctx.nonCapture) alternative.nonCapturing();
         return alternative;
     }
 
-    visitPlusQuantifier() {
+    visitPlusQuantifier(): symbol {
         return PLUS;
     }
 }
-

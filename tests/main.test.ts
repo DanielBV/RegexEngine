@@ -1,14 +1,14 @@
 
 import { ConversionBuilder } from '../src/engine/conversions';
 import { EngineNFA } from '../src/engine/nfa';
-import { NFARegex } from '../src/engine/regex';
+import { Match, NFARegex } from '../src/engine/regex';
 import parseRegex from '../src/grammar/parser';
 
 /**
- * This tests the NFA computation algorithms. This is different from findFirsTMatch and firstAllMatches. 
- * The computation algorithms only tests beginning in the first position of the string (a.k.a it has an implicit ^ anchor) 
+ * This tests the NFA computation algorithms. This is different from findFirsTMatch and firstAllMatches.
+ * The computation algorithms only tests beginning in the first position of the string (a.k.a it has an implicit ^ anchor)
  */
-function testCase(regex, string, result) {
+function testCase(regex: string, string: string, result: boolean) {
   for (const iterative of [true, false]) {
     it (`Test regex '${regex}' with string '${string}' - ${iterative ? "iterative" : "recursive"}`, () => {
       const ast = parseRegex(regex);
@@ -21,7 +21,7 @@ function testCase(regex, string, result) {
 }
 
 describe('test basic regex', () => {
-  const CASES = [
+  const CASES: Array<[string, string, boolean]> = [
     ["aaa", "aaa", true],
     ["a*", "aa", true],
     ["a*", "", true],
@@ -83,7 +83,7 @@ describe('test basic regex', () => {
 });
 
 describe('Regex escaped characters', () => {
-  const CASES = [
+  const CASES: Array<[string, string, boolean]> = [
     ["\\\\+", "\\\\\\", true],
     ["\\++", "++++", true],
     ["\\*", "\*", true],
@@ -104,23 +104,23 @@ describe('Regex escaped characters', () => {
   ];
     for (const [regex, string, result] of CASES) {
       testCase(regex, string, result);
-  }  
+  }
 });
 
 
 describe('Dot Matcher', () => {
-  const CASES = [
+  const CASES: Array<[string, string, boolean]> = [
     [".+", "abc@^º#&·1", true],
     [".+", "\n", false],
     [".+", "\r", false],
   ];
     for (const [regex, string, result] of CASES) {
       testCase(regex, string, result);
-    }  
+    }
 });
 
 describe('Regex character classes', () => {
-  const CASES = [
+  const CASES: Array<[string, string, boolean]> = [
     ["\\d+", "0123456789", true],
     ["\\d+", "/", false],
     ["\\d+", ":", false],
@@ -150,10 +150,8 @@ describe('Regex character classes', () => {
     ["\\W+", "9", false],
     ["\\W+", "_", false],
   ];
-  const whitespaces = [" ", "\f", "\n", "\r", "\t", "\v", "\u00a0", "\u1680", "\u2028","\u2029","\u202f", "\u205f", 
-    "\u3000", "\ufeff", "\u2000", "\u2001", "\u2002","\u2003", "\u2004", "\u2005", "\u2006", "\u2007", "\u2008", 
-    "\u2009"];
-  const WHITESPACE_CASES = [];
+const whitespaces = [" ", "\f", "\n", "\r", "\t", "\v", "\u00a0", "\u1680", "\u2028","\u2029","\u202f", "\u205f", "\u3000", "\ufeff", "\u2000", "\u2001", "\u2002","\u2003", "\u2004", "\u2005", "\u2006", "\u2007", "\u2008", "\u2009"];
+  const WHITESPACE_CASES: Array<[string, string, boolean]> = [];
   whitespaces.forEach(x => WHITESPACE_CASES.push(["\\s", x, true]));
   whitespaces.forEach(x => WHITESPACE_CASES.push(["\\S", x, false]));
   CASES.push(...WHITESPACE_CASES);
@@ -165,7 +163,7 @@ describe('Regex character classes', () => {
 
 
 describe('Test capture groups', () => {
-  const CASES = [
+  const CASES: Array<[string, string, Array<{group: number | string, txt: string}>]> = [
     ["(aa)(bb)", "aabb", [{group:0, txt: "aabb"},{group: 1, txt: "aa"}, {group:2, txt: "bb"}]],
     ["(.+)(.+)", "aaaaab", [{group:0, txt: "aaaaab"},{group: 1, txt: "aaaaa"}, {group:2, txt: "b"}]],
     ["(a|b)+(a|b)", "aaaab",  [{group:0, txt: "aaaab"},{group: 1, txt: "a"}, {group:2, txt: "b"}]],
@@ -184,7 +182,7 @@ describe('Test capture groups', () => {
       for (const [regex, string, result] of CASES) {
         it (`- regex: '${regex}', string: '${string}', expected: ${JSON.stringify(result)} - ${iterative ? "itertive" : "recursive"}`, () => {
           const re = new NFARegex(regex, iterative);
-          const match = re.findFirstMatch(string);
+          const match = re.findFirstMatch(string) as Match;
           expect(Object.keys(match.groups()).length).toBe(result.length)
           for (const group of result) {
             expect(match.group(group.group)).toBe(group.txt);
@@ -197,7 +195,7 @@ describe('Test capture groups', () => {
 describe('Test regex class', () => {
 
   it('findFirstMatch', () => {
-    const CASES = [
+    const CASES: Array<[string, string, {groups: Record<string, string>, start: number, end: number} | null]> = [
       ["^a$", "ba", null],
       ["a", "ba", {groups: {0: "a"}, start: 1, end: 2}],
     ];
@@ -207,23 +205,24 @@ describe('Test regex class', () => {
         const match = re.findFirstMatch(string);
         if (result === null) expect(match).toBe(result);
         else {
-          expect(match.start).toBe(result.start);
-          expect(match.end).toBe(result.end);
-          expect(Object.keys(match.groups()).length).toBe(Object.keys(result.groups).length);
-          for (const key in result.groups) 
-            expect(match.group(key)).toBe(result.groups[key]);
+          const m = match as Match;
+          expect(m.start).toBe(result.start);
+          expect(m.end).toBe(result.end);
+          expect(Object.keys(m.groups()).length).toBe(Object.keys(result.groups).length);
+          for (const key in result.groups)
+            expect(m.group(key)).toBe(result.groups[key]);
         }
       }
     }
   });
 
   describe('findAllMatches', () => {
-    const CASES = [
+    const CASES: Array<[string, string, Array<{groups: Record<string, string>, start: number, end: number}>]> = [
       ["^a$", "ba", []],
       ["a", "a a a", [{groups: {0: "a"}, start: 0, end: 1}, {groups: {0: "a"}, start: 2, end: 3}, {groups: {0: "a"}, start: 4, end: 5}]],
-      ["(\\w+)\\s+(\\w+)", "the potato is green", [{groups: {0: "the potato", 1: "the", 2: "potato"}, start: 0, end: 10}, 
+      ["(\\w+)\\s+(\\w+)", "the potato is green", [{groups: {0: "the potato", 1: "the", 2: "potato"}, start: 0, end: 10},
         {groups: {0: "is green", 1: "is", 2: "green"}, start: 11, end: 19}]],
-      ["\\w+\\s+", "the potato is green", [{groups: {0: "the "}, start: 0, end: 4}, 
+      ["\\w+\\s+", "the potato is green", [{groups: {0: "the "}, start: 0, end: 4},
         {groups: {0: "potato "}, start: 4, end: 11}, {groups: {0: "is "}, start: 11, end: 14}]],
       ["(.*?)", "foo", []],
       ["a*", "aabaaa", [{groups: {0: "aa"}, start: 0, end: 2}, {groups: {0: "aaa"}, start: 3, end: 6}]],
@@ -232,18 +231,18 @@ describe('Test regex class', () => {
       for (const [regex, string, result] of CASES) {
         it (`- regex: '${regex}', string: '${string}', expected: ${JSON.stringify(result)} - ${iterative ? "iterative" : "recursive"}`, () => {
           const re = new NFARegex(regex);
-          const matches = re.findAllMatches(string, iterative);
+          const matches = re.findAllMatches(string);
           expect(matches.length).toBe(result.length);
           for (let i = 0; i < matches.length; i++) {
             expect(matches[i].start).toBe(result[i].start);
             expect(matches[i].end).toBe(result[i].end);
             expect(Object.keys(matches[i].groups()).length).toBe(Object.keys(result[i].groups).length);
-            for (const key in result[i].groups) 
+            for (const key in result[i].groups)
               expect(matches[i].group(key)).toBe(result[i].groups[key]);
           }
         });
       }
     }
   });
-  
+
 });

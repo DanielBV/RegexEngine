@@ -6,24 +6,25 @@ const { CleanWebpackPlugin } = require('clean-webpack-plugin');
 module.exports = {
     mode: 'production',
    entry: {
-       page1: path.join(__dirname, "/src/index.js"),
-       page2: path.join(__dirname, "/src/animation.js"),
+       page1: path.join(__dirname, "/src/index.tsx"),
+       page2: path.join(__dirname, "/src/animation.tsx"),
    },
    output: {
         filename: "[name]/build.js",
        path: path.join(__dirname, "/docs")}, //docs instead of dist for github pages
    module:{
        rules:[{
-          test: /\.js$/,
+          test: /\.tsx?$/,
           exclude: /node_modules/,
-          loader: "babel-loader"
+          loader: "ts-loader"
        },
        {
-        test: /\.css$/i,        
-        use: [MiniCssExtractPlugin.loader, "css-loader"],      
+        test: /\.css$/i,
+        use: [MiniCssExtractPlugin.loader, "css-loader"],
         },
     ],
    },
+   resolve: { extensions: [".tsx", ".ts", ".js"], fallback: { fs: false } },
    plugins:[
         new HtmlWebpackPlugin({
         template: './src/index.html',
@@ -41,5 +42,4 @@ module.exports = {
         'process.env.VERSION': JSON.stringify(require("./package.json").version)
     })
    ],
-   resolve: { fallback: { fs: false } },
 }
