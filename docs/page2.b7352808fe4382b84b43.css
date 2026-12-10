@@ -2537,6 +2537,48 @@ body, #page, #root{
     gap: 10px;
 }
 
+/* Full-screen diagram: overlay the viewport instead of resizing the flex layout,
+   so the diagram container keeps the explicit height the svg needs for its scrollbar. */
+.fullScreenOverlay{
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    width: 100vw;
+    background: white;
+    z-index: 1030;
+    display: flex;
+}
+
+/* Flex item, not a flex container - the svg's own wrapper stays untouched. */
+.diagramContainerFullScreen{
+    flex: 0 0 80%;
+    width: 80%;
+    height: 100vh;
+    border-top: 0px;
+    padding: 0px 10px;
+}
+
+.fullScreenStatePanel{
+    flex: 0 0 20%;
+    width: 20%;
+    height: 100vh;
+    overflow: auto;
+    border-left: gray solid 1px;
+    padding: 8px;
+    /* The narrow column would otherwise be overflowed by long input strings. */
+    word-wrap: break-word;
+}
+
+.diagramContainerFullScreen #animationHeader{
+    position: sticky;
+    top: 0;
+    left: 0;
+    background: white;
+    padding: 8px 0px;
+    z-index: 1;
+}
+
 .center{
     display: flex;
     justify-content: center;
@@ -2547,3 +2589,25 @@ body, #page, #root{
     color: #6c757d;
     font-size: 13px;
 }
+
+.lexerRulesSection{
+    flex: 0 0 auto;
+    max-height: 40%;
+    overflow: auto;
+    margin-bottom: 8px;
+}
+
+.ruleTable td{
+    vertical-align: middle;
+}
+
+.ruleTable button{
+    margin-right: 4px;
+}
+
+.lexerError{
+    color: #dc3545;
+    font-weight: bold;
+    white-space: pre-wrap;
+}
+
