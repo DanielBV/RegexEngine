@@ -1,5 +1,6 @@
-import { buildLexerNFA, LexerNFA, TokenRule } from "./lexerNfa";
+import { buildLexerNFA, LexerNFA, LexerRuleError, TokenRule } from "./lexerNfa";
 import { nextToken } from "./simulate";
+import { compileGrammar, GrammarError } from "./grammar";
 
 export interface Token {
     type: string;
@@ -48,6 +49,25 @@ export class Lexer {
     }
 
     /**
+     * Builds a lexer from rules written in a small ANTLR4-like language (see
+     * grammar.ts). Both grammar mistakes and rules the engine rejects are
+     * reported as a GrammarError that points at the line and column in the
+     * grammar text.
+     */
+    static fromGrammar(grammar: string): Lexer {
+        const rules = compileGrammar(grammar);
+        try {
+            return new Lexer(rules);
+        } catch (e) {
+            if (e instanceof LexerRuleError) {
+                const rule = rules[e.index];
+                throw new GrammarError(grammar, rule.offset, rule.name.length, e.message);
+            }
+            throw e;
+        }
+    }
+
+    /**
      * @returns {Array<{type: string, text: string, start: number, end: number}>}
      */
     tokenize(text: string): Token[] {
@@ -61,12 +81,14 @@ export class Lexer {
             if (!result || result.endPos === pos) {
                 throw new LexerError(pos, text);
             }
-            tokens.push({
-                type: result.token.name,
-                text: text.substring(pos, result.endPos),
-                start: pos,
-                end: result.endPos,
-            });
+            if (!this.tokenRules[result.token.priority].skip) {
+                tokens.push({
+                    type: result.token.name,
+                    text: text.substring(pos, result.endPos),
+                    start: pos,
+                    end: result.endPos,
+                });
+            }
             pos = result.endPos;
         }
         return tokens;

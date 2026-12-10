@@ -21,6 +21,8 @@ export class LexerRuleError extends Error {
 export interface TokenRule {
     name: string;
     pattern: string;
+    // A skipped rule is matched like any other (it still takes part in longest match and priority) but produces no token.
+    skip?: boolean;
 }
 
 export interface TokenTag {
