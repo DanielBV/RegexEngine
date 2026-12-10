@@ -39,7 +39,7 @@ const lexer = new Lexer([
 lexer.tokenize("const x 42").map(t => `${t.type}:${t.text}`);
 // [ "CONST:const", "WS: ", "IDENTIFIER:x", "WS: ", "NUMBER:42" ]
 ```
-There is a page to watch it work step by step: `/lexerAnimation.html`.
+There is a page to watch it work step by step, with the rules written as a grammar: `/lexerAnimation.html`.
 
 How it behaves:
 * **Maximal munch**: at each position the rule that matches the longest text wins, so `constant` is one `IDENTIFIER` and not `CONST` followed by `ant`.
@@ -87,6 +87,16 @@ Things worth knowing:
 * `.` also matches line breaks, like in ANTLR. The engine's own `.` doesn't, so the translation adds `\n` and `\r` explicitly.
 * Known limitations, rejected with an error that says so: negation (`~[abc]`, `~'a'`) is not supported yet, and a literal `|` can't be matched at all (the engine has no escape for it and doesn't allow it inside a set).
 * Not supported: ANTLR commands other than `skip` (`type`, `channel`, modes), actions, predicates and `{n,m}`.
+
+
+### The lexer page
+`/lexerAnimation.html` takes a grammar and some input and shows how the combined NFA tokenizes it, one step at a time:
+* The grammar editor marks mistakes where they are, and gives each rule a colored dot. Rules still alive at the current step are highlighted.
+* The input is tinted by token, with the current token underlined and the character being read marked.
+* "Why this token" explains each step: which rules are alive, which have been ruled out, and which one wins (the longest match, then the earliest rule).
+* A timeline with a tick per token, play and pause, and keyboard shortcuts (`←` `→` `Space` `Home` `End`).
+* The automaton can be zoomed (wheel, pinch, buttons) and panned (drag) in place, shown full screen, and downloaded as PNG.
+* The grammar and the input are stored in the URL, so a link shares exactly what you see.
 
 ## About the page
 This project includes a page to test and visualize the regex. 

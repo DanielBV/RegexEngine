@@ -1,5 +1,10 @@
 
 # Changelog
+# 1.7.0
+* The lexer page (`/lexerAnimation.html`) now takes the rules as a grammar (see 1.6.0) instead of a name and pattern table, and explains every step ("why this token"): which rules are alive, which were ruled out and which one wins.
+    * Tokens are tinted per rule in the input, rules get a colored dot in the editor, and there is a timeline with a tick per token and keyboard shortcuts.
+    * The automaton can be zoomed and panned in place (wheel, pinch, buttons and keys), shown full screen and downloaded as PNG.
+    * Grammar mistakes are marked in the editor, a failed diagram render shows its error, and the grammar and input are stored in the URL so a link can be shared.
 # 1.6.0
 * Lexer rules can now be written in a small ANTLR4-like language with `Lexer.fromGrammar(text)`. It is only a translation to the regex patterns the engine already supports: literals, sets, fragments, groups, alternation, quantifiers and `-> skip`. `.` also matches line breaks, like in ANTLR. Negation (`~`) and a literal `|` are not supported yet and are rejected with an error.
 * A token rule can be marked `skip: true`: it takes part in longest match and priority but produces no token.

@@ -40,10 +40,14 @@ export interface TokenTag {
  */
 export class LexerNFA extends NFA {
     tokenTypeByEndState: Record<string, TokenTag>;
+    // Which rule (its priority index) each state belongs to. The shared start state has no entry.
+    // Used by the animation to show which rules are still alive.
+    ruleByState: Record<string, number>;
 
     constructor() {
         super();
         this.tokenTypeByEndState = {};
+        this.ruleByState = {};
     }
 }
 
@@ -116,6 +120,7 @@ export function buildLexerNFA(tokenRules: TokenRule[]): LexerNFA {
 
         for (const stateName in ruleNfa.states) {
             lexerNFA.states[stateName] = ruleNfa.states[stateName];
+            lexerNFA.ruleByState[stateName] = priority;
         }
         lexerNFA.addTransition(start, ruleNfa.initialState as string, new CharacterMatcher(EPSILON));
 
