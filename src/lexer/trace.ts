@@ -63,7 +63,8 @@ function traceNextToken(lexerNfa: LexerNFA, text: string, startPos: number): { b
 }
 
 /**
- * Instrumented equivalent of Lexer.tokenize that additionally returns a flat
+ * Instrumented equivalent of Lexer.tokenize (except that rules marked
+ * `skip` are kept in `tokens`, so an animation can show them) that additionally returns a flat
  * animation trace: one frame per character examined while looking for the
  * next token, each tagged with which token attempt (`tokenIndex`) it belongs
  * to and whether that attempt is still in progress ("advance"), just found a
