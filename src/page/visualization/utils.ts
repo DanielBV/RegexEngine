@@ -1,4 +1,12 @@
-export const MONACO_EDITOR_OPTIONS = {
+import type { EditorDidMount } from "react-monaco-editor";
+
+export type Monaco = Parameters<EditorDidMount>[1];
+export type Editor = Parameters<EditorDidMount>[0];
+
+// Loosely typed on purpose: this is a literal options blob handed straight to
+// monaco-editor, which is more lenient at runtime than its own construction-options
+// types (e.g. accepts booleans where a string union is declared).
+export const MONACO_EDITOR_OPTIONS: Record<string, any> = {
     selectOnLineNumbers: true,
     lineNumbers: 'off',
     glyphMargin: false,
@@ -16,7 +24,9 @@ export const MONACO_EDITOR_OPTIONS = {
     wordWrap: true
   };
 
-export function defineAndSetTheme(monaco) {
+export function defineAndSetTheme(monaco: Monaco) {
+    // Cast to any: `rules` entries are missing the `token` field required by
+    // monaco's own IStandaloneThemeData type, but monaco accepts this shape fine at runtime.
     monaco.editor.defineTheme('myTheme', {
         base: 'vs',
         inherit: true,
@@ -30,6 +40,6 @@ export function defineAndSetTheme(monaco) {
             'editor.selectionBackground': '#88000030',
             'editor.inactiveSelectionBackground': '#88000015'
         }
-    });
-    monaco.editor.setTheme("myTheme"); 
+    } as any);
+    monaco.editor.setTheme("myTheme");
 }

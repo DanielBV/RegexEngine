@@ -1,6 +1,23 @@
+import { AnimationStepResult, ComputeMemory, GroupId, IterativeStackFrame } from "../engine/nfa";
+import { NFARegex } from "../engine/regex";
 
-function getGroups(memory, source, currentPos) {
-    const groups = {};
+export interface LoopStep {
+    state: string;
+    pos: number;
+    groups: Record<GroupId, string>;
+    isBacktracking: boolean;
+    success: boolean;
+}
+
+export interface AnimationStep {
+    state: string;
+    type: "advance" | "startBacktrack" | "backtrack" | "totalFailure" | "finished";
+    pos: number;
+    groups: Record<GroupId, string>;
+}
+
+function getGroups(memory: ComputeMemory, source: string, currentPos: number): Record<GroupId, string> {
+    const groups: Record<GroupId, string> = {};
     Object.keys(memory.ACTIVE_GROUPS).forEach(x => groups[x] = source.substring(memory.ACTIVE_GROUPS[x],currentPos));
     Object.values(memory.GROUP_MATCHES).forEach(([i, start, end]) => {
         if (memory.ACTIVE_GROUPS[i] && memory.ACTIVE_GROUPS[i] > start) {
@@ -16,16 +33,16 @@ function getGroups(memory, source, currentPos) {
 /**
  * This loop (and the animationStepAlgorithm) is kind of fake. It doesn't represent the real flow when backtracking.
  * Still, the animation looks better if it backtracks one step at a time
- * @returns 
+ * @returns
  */
-export  function newLoopGeneration(regex, string) {
-    let stack =  regex.nfa.firstIterativeStep(string, 0);
-    let result = {memory: {success: false}};
-    const steps = [];
+export  function newLoopGeneration(regex: NFARegex, string: string): LoopStep[] {
+    let stack: IterativeStackFrame[] =  regex.nfa.firstIterativeStep(string, 0);
+    let result: AnimationStepResult = {memory: {success: false} as ComputeMemory, stack, backtrack: false, currentState: null as any, pos: 0};
+    const steps: LoopStep[] = [];
     while (stack.length > 0 && !result.memory.success) {
-        result = regex.nfa.animationStepAlgorithm(stack);
+        result = regex.nfa.animationStepAlgorithm(stack) as AnimationStepResult;
         stack = result.stack;
-        steps.push({state: result.currentState.name, pos: result.pos, groups: getGroups(result.memory, string, result.pos), isBacktracking: result.backtrack, success: result.memory.success});
+        steps.push({state: result.currentState.name, pos: result.pos, groups: getGroups(result.memory, string, result.pos), isBacktracking: result.backtrack, success: Boolean(result.memory.success)});
     }
     return steps;
 }
@@ -37,10 +54,10 @@ export  function newLoopGeneration(regex, string) {
  * - If the loop is a failure it removes the last backtrack trail and replaces it by a single 'failure' in the last
  *    non-backtrack-node.
  * - Adds a type to the state which differenciates more clearly between states.
- * @param {*} loop 
+ * @param {*} loop
  */
-export function prettifyLoop(loop) {
-    const newLoop = [];
+export function prettifyLoop(loop: LoopStep[]): AnimationStep[] {
+    const newLoop: AnimationStep[] = [];
     let lastNonBacktrack = 0;
     let absolutePositionInNewLoop = 0;
     for (let i = 0; i < loop.length; i++) {
@@ -69,6 +86,6 @@ export function prettifyLoop(loop) {
 }
 
 
-export function generateAnimation(regex, string) {
+export function generateAnimation(regex: NFARegex, string: string): AnimationStep[] {
     return prettifyLoop(newLoopGeneration(regex, string));
 }
