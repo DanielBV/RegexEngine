@@ -8,12 +8,24 @@ export interface Token {
     end: number;
 }
 
+/**
+ * Thrown when no token rule matches at some position of the input.
+ * `pos` is the 0-based offset; `line` and `column` are 1-based.
+ */
 export class LexerError extends Error {
     pos: number;
+    line: number;
+    column: number;
 
     constructor(pos: number, text: string) {
-        super(`Unable to tokenize input at position ${pos}: '${text.substring(pos, pos + 20)}'`);
+        const before = text.substring(0, pos);
+        const line = before.split("\n").length;
+        const column = pos - (before.lastIndexOf("\n") + 1) + 1;
+        const snippet = text.substring(pos, pos + 20).replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t");
+        super(`Unable to tokenize input at line ${line}, column ${column} (position ${pos}): '${snippet}'`);
         this.pos = pos;
+        this.line = line;
+        this.column = column;
     }
 }
 

@@ -1,7 +1,7 @@
 import { buildLexerNFA, LexerNFA, TokenRule } from "./lexerNfa";
 import { epsilonClosure, bestAccepting, NextTokenResult } from "./simulate";
 import { State } from "../engine/nfa";
-import { Token } from "./lexer";
+import { Token, LexerError } from "./lexer";
 
 function stateNames(states: Iterable<State>): string[] {
     return [...states].map((s) => s.name);
@@ -22,7 +22,8 @@ export interface TraceTokenizeResult {
     tokens: Token[];
     frames: TokenizeTraceFrame[];
     lexerNfa: LexerNFA;
-    error: { pos: number } | null;
+    // Same position data and message as the LexerError that Lexer.tokenize would throw for this input.
+    error: { pos: number, line: number, column: number, message: string } | null;
 }
 
 /**
@@ -78,17 +79,23 @@ export function traceTokenize(tokenRules: TokenRule[], text: string): TraceToken
     while (pos < text.length) {
         const { best, frames: tokenFrames } = traceNextToken(lexerNfa, text, pos);
         const tokenIndex = tokens.length;
+        // An empty match can't become a token (Lexer.tokenize throws for it), so it's an error frame, like no match at all.
+        const accepted = best !== null && best.endPos > pos;
         tokenFrames.forEach((f, idx) => {
             const isLast = idx === tokenFrames.length - 1;
-            frames.push({ ...f, tokenIndex, type: isLast ? (best ? "tokenAccepted" : "error") : "advance" });
+            frames.push({ ...f, tokenIndex, type: isLast ? (accepted ? "tokenAccepted" : "error") : "advance" });
         });
 
-        if (!best || best.endPos === pos) break;
+        if (!accepted) break;
 
-        tokens.push({ type: best.token.name, text: text.substring(pos, best.endPos), start: pos, end: best.endPos });
+        tokens.push({ type: best!.token.name, text: text.substring(pos, best.endPos), start: pos, end: best.endPos });
         pos = best.endPos;
     }
 
-    const error = pos < text.length ? { pos } : null;
+    let error: TraceTokenizeResult["error"] = null;
+    if (pos < text.length) {
+        const { line, column, message } = new LexerError(pos, text);
+        error = { pos, line, column, message };
+    }
     return { tokens, frames, lexerNfa, error };
 }

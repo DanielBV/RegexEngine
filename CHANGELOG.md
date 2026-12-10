@@ -1,5 +1,11 @@
 
 # Changelog
+# 1.5.0
+* Added a lexer (`src/lexer`): builds one combined NFA from an ordered list of token rules and tokenizes with maximal munch, breaking ties by rule order.
+    * `^` and `$` in a token pattern are matched as literal characters (a lexer has no use for anchors).
+    * `LexerError` reports `pos`, `line` and `column`; invalid rules throw a `LexerRuleError` naming the rule.
+* Added the lexer animation page (`/lexerAnimation.html`) with a button to download the combined NFA as PNG.
+* Rewrote the project to TypeScript and added a pull request workflow that runs the typecheck and the tests.
 # 1.4.4
 * Minor path: The label of start of input transitions was shown as `$` instead of `^`
 # 1.4.3

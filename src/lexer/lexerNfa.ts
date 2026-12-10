@@ -2,6 +2,22 @@ import { ConversionBuilder, createStateNamer } from "../engine/conversions";
 import { EngineNFA, EPSILON, NFA } from "../engine/nfa";
 import { CharacterMatcher } from "../engine/matchers";
 
+/**
+ * Thrown when a token rule can't be compiled: empty name, empty pattern or a
+ * pattern the regex parser rejects. Names the offending rule so the user
+ * doesn't have to guess which of the patterns failed.
+ */
+export class LexerRuleError extends Error {
+    ruleName: string;
+    index: number;
+
+    constructor(index: number, ruleName: string, reason: string) {
+        super(`Invalid token rule #${index} '${ruleName}': ${reason}`);
+        this.ruleName = ruleName;
+        this.index = index;
+    }
+}
+
 export interface TokenRule {
     name: string;
     pattern: string;
@@ -30,6 +46,38 @@ export class LexerNFA extends NFA {
 }
 
 /**
+ * Anchors make no sense in a lexer: every token already starts exactly where
+ * the previous one ended. So `^` and `$` in a token pattern are matched as
+ * literal characters, by escaping them before the pattern reaches the regex
+ * parser (this keeps the parser and the AST untouched).
+ *
+ * - Existing escape sequences (`\\^`, `\\\\`, ...) are copied as they are.
+ * - Inside a character class nothing is escaped: `[^a-z]` keeps its negation
+ *   and a `^` or `$` elsewhere in a class is already a literal.
+ */
+export function escapeAnchors(pattern: string): string {
+    let out = "";
+    let inClass = false;
+    for (let i = 0; i < pattern.length; i++) {
+        const c = pattern[i];
+        if (c === "\\" && i + 1 < pattern.length) {
+            out += c + pattern[++i];
+        } else if (inClass) {
+            if (c === "]") inClass = false;
+            out += c;
+        } else if (c === "[") {
+            inClass = true;
+            out += c;
+        } else if (c === "^" || c === "$") {
+            out += "\\" + c;
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+/**
  * Combines multiple token patterns into a single NFA, tagging each pattern's
  * accepting state with the token type it belongs to.
  *
@@ -54,7 +102,15 @@ export function buildLexerNFA(tokenRules: TokenRule[]): LexerNFA {
     const cb = new ConversionBuilder(() => new EngineNFA(), stateNamer);
 
     tokenRules.forEach((rule, priority) => {
-        const ruleNfa = cb.regexToNFA(rule.pattern);
+        if (!rule.name) throw new LexerRuleError(priority, rule.name, "the token name is empty");
+        if (!rule.pattern) throw new LexerRuleError(priority, rule.name, "the pattern is empty");
+
+        let ruleNfa: EngineNFA;
+        try {
+            ruleNfa = cb.regexToNFA(escapeAnchors(rule.pattern));
+        } catch (e) {
+            throw new LexerRuleError(priority, rule.name, e instanceof Error ? e.message : String(e));
+        }
 
         for (const stateName in ruleNfa.states) {
             lexerNFA.states[stateName] = ruleNfa.states[stateName];

@@ -277,3 +277,8 @@ body, #page, #root{
     border-top: gray solid 1px;
     margin-top: 6px;
 }
+.lexerError{
+    color: #dc3545;
+    font-weight: bold;
+    white-space: pre-wrap;
+}

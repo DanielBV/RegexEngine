@@ -11,7 +11,7 @@ import { traceTokenize, TokenizeTraceFrame } from "../lexer/trace";
 import { defineAndSetTheme, Editor, Monaco, MONACO_EDITOR_OPTIONS } from "./visualization/utils";
 import { downloadDiagramPng } from "./visualization/downloadDiagram";
 import Button from 'react-bootstrap/Button'
-import { TokenRule, LexerNFA } from "../lexer/lexerNfa";
+import { TokenRule, LexerNFA, LexerRuleError } from "../lexer/lexerNfa";
 import { Token } from "../lexer/lexer";
 
 const DEFAULT_RULES: TokenRule[] = [
@@ -20,21 +20,28 @@ const DEFAULT_RULES: TokenRule[] = [
     { name: "NUMBER", pattern: "\\d+" },
     { name: "IDENTIFIER", pattern: "[a-zA-Z]\\w*" },
     { name: "ADD", pattern: "\\+" },
-    { name: "WS", pattern: " +" },
+    { name: "WS", pattern: "\\s+" },
 ];
 
 const DEFAULT_TEXT = "const foo = 3 + aVariable";
+
+// Rows get a stable id so React keeps each row's input focus when rules are moved or removed.
+interface RuleRow extends TokenRule {
+    id: number;
+}
 
 interface TraceState {
     tokens: Token[];
     frames: TokenizeTraceFrame[];
     lexerNfa: LexerNFA | null;
-    error: { pos: number } | null;
+    error: { pos: number, line: number, column: number, message: string } | null;
     valid: boolean;
+    // Set when the rules can't be compiled: which row is broken (null if unknown) and why.
+    ruleError: { index: number | null, message: string } | null;
 }
 
 interface LexerAnimationPageState extends TraceState {
-    tokenRules: TokenRule[];
+    tokenRules: RuleRow[];
     text: string;
     i: number;
     automaticAnimation: boolean;
@@ -45,10 +52,12 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
     interval: ReturnType<typeof setInterval> | null;
     editor?: Editor;
     monaco?: Monaco;
+    nextRuleId: number;
 
     constructor(props: {}) {
         super(props);
-        const tokenRules = DEFAULT_RULES;
+        this.nextRuleId = 0;
+        const tokenRules = DEFAULT_RULES.map((r) => ({ ...r, id: this.nextRuleId++ }));
         const text = DEFAULT_TEXT;
         this.state = { tokenRules, text, i: 0, automaticAnimation: false, fullScreenDiagram: false, ...this.trace(tokenRules, text) };
         this.interval = null;
@@ -69,17 +78,18 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
         this.setState((prevState) => ({ i: prevState.frames.length > 0 ? (prevState.i + 1) % prevState.frames.length : 0 }));
     }
 
-    trace(tokenRules: TokenRule[], text: string): TraceState {
+    trace(tokenRules: RuleRow[], text: string): TraceState {
         try {
-            const cleanRules = tokenRules.filter((r) => r.name && r.pattern);
-            const { tokens, frames, lexerNfa, error } = traceTokenize(cleanRules, text);
-            return { tokens, frames, lexerNfa, error, valid: true };
+            const { tokens, frames, lexerNfa, error } = traceTokenize(tokenRules, text);
+            return { tokens, frames, lexerNfa, error, valid: true, ruleError: null };
         } catch (e) {
-            return { tokens: [], frames: [], lexerNfa: null, error: null, valid: false };
+            const message = e instanceof Error ? e.message : String(e);
+            const index = e instanceof LexerRuleError ? e.index : null;
+            return { tokens: [], frames: [], lexerNfa: null, error: null, valid: false, ruleError: { index, message } };
         }
     }
 
-    updateRules(tokenRules: TokenRule[]) {
+    updateRules(tokenRules: RuleRow[]) {
         this.setState({ tokenRules, i: 0, ...this.trace(tokenRules, this.state.text) });
     }
 
@@ -92,7 +102,7 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
     }
 
     addRule() {
-        this.updateRules([...this.state.tokenRules, { name: "", pattern: "" }]);
+        this.updateRules([...this.state.tokenRules, { id: this.nextRuleId++, name: "", pattern: "" }]);
     }
 
     removeRule(index: number) {
@@ -116,7 +126,7 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
     }
 
     render() {
-        const { frames, i, tokens, lexerNfa, valid, error, text, fullScreenDiagram } = this.state;
+        const { frames, i, tokens, lexerNfa, valid, error, ruleError, text, tokenRules, fullScreenDiagram } = this.state;
         const frame = frames[i];
         const diagram = valid && lexerNfa && frame ? <VizWrapper dot={lexerNfaToDot(lexerNfa, frame)}></VizWrapper> : <div/>;
 
@@ -126,22 +136,24 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
             this.monaco = monaco;
         };
 
-        let result = <div>Enter at least one rule and some text to see the tokenization animation.</div>;
+        let result = <div className="resultSection">Type some text to see the tokenization animation.</div>;
         if (!valid) {
-            result = <div className="resultSection">One or more rule patterns are invalid.</div>;
+            result = <div className="resultSection lexerError">{ruleError ? ruleError.message : "The token rules are invalid."}</div>;
+        } else if (tokenRules.length === 0) {
+            result = <div className="resultSection">Add at least one token rule to see the tokenization animation.</div>;
         } else if (frame) {
             const doneCount = frame.type === "tokenAccepted" ? frame.tokenIndex + 1 : frame.tokenIndex;
             const producedTokens = tokens.slice(0, doneCount);
             result = <div className="resultSection">
                 <h5 id="resultHeader">State</h5>
-                {error ? <div className="animationWarning">Warning: tokenization got stuck at position {error.pos} (no rule matches there).</div> : null}
+                {error ? <div className="lexerError">{error.message}</div> : null}
                 <div>Consumed input: {text.substring(0, frame.pos)}</div>
                 <div>Remaining input: {text.substring(frame.pos)}</div>
                 <div>Pos: {frame.pos}</div>
                 <div>Active states: {frame.activeStates.join(", ") || "(none)"}</div>
                 <div>Best match so far: {frame.best ? `${frame.best.token.name} (ends at ${frame.best.endPos})` : "none yet"}</div>
-                {frame.type === "tokenAccepted" ? <div>---- Token accepted: {producedTokens[producedTokens.length - 1].type} "{producedTokens[producedTokens.length - 1].text}"</div> : null}
-                {frame.type === "error" ? <div>---- No rule matches the input at position {frame.pos}</div> : null}
+                {frame.type === "tokenAccepted" && producedTokens.length > 0 ? <div>---- Token accepted: {producedTokens[producedTokens.length - 1].type} "{producedTokens[producedTokens.length - 1].text}"</div> : null}
+                {frame.type === "error" && error ? <div>---- No token can be produced at line {error.line}, column {error.column} (position {frame.pos})</div> : null}
                 <div> Tokens so far:
                     <div>
                         {producedTokens.map((t, idx) => <div key={idx}>{t.type}: "{t.text}"</div>)}
@@ -194,13 +206,13 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
                             <tr><th>Name</th><th>Pattern</th><th></th></tr>
                         </thead>
                         <tbody>
-                            {this.state.tokenRules.map((rule, idx) => <tr key={idx}>
-                                <td><FormControl size="sm" value={rule.name} onChange={(x: React.ChangeEvent<HTMLInputElement>) => this.updateRule(idx, "name", x.target.value)} /></td>
-                                <td><FormControl size="sm" value={rule.pattern} onChange={(x: React.ChangeEvent<HTMLInputElement>) => this.updateRule(idx, "pattern", x.target.value)} /></td>
+                            {this.state.tokenRules.map((rule, idx) => <tr key={rule.id}>
+                                <td><FormControl size="sm" aria-label={`Name of rule ${idx + 1}`} isInvalid={ruleError?.index === idx} value={rule.name} onChange={(x: React.ChangeEvent<HTMLInputElement>) => this.updateRule(idx, "name", x.target.value)} /></td>
+                                <td><FormControl size="sm" aria-label={`Pattern of rule ${idx + 1}`} isInvalid={ruleError?.index === idx} value={rule.pattern} onChange={(x: React.ChangeEvent<HTMLInputElement>) => this.updateRule(idx, "pattern", x.target.value)} /></td>
                                 <td>
-                                    <Button size="sm" variant="outline-secondary" onClick={() => this.moveRule(idx, -1)}>&uarr;</Button>
-                                    <Button size="sm" variant="outline-secondary" onClick={() => this.moveRule(idx, 1)}>&darr;</Button>
-                                    <Button size="sm" variant="outline-danger" onClick={() => this.removeRule(idx)}>x</Button>
+                                    <Button size="sm" variant="outline-secondary" aria-label={`Move rule ${idx + 1} up`} disabled={idx === 0} onClick={() => this.moveRule(idx, -1)}>&uarr;</Button>
+                                    <Button size="sm" variant="outline-secondary" aria-label={`Move rule ${idx + 1} down`} disabled={idx === tokenRules.length - 1} onClick={() => this.moveRule(idx, 1)}>&darr;</Button>
+                                    <Button size="sm" variant="outline-danger" aria-label={`Remove rule ${idx + 1}`} onClick={() => this.removeRule(idx)}>x</Button>
                                 </td>
                             </tr>)}
                         </tbody>
@@ -211,7 +223,7 @@ export default class LexerAnimationPage extends React.Component<{}, LexerAnimati
                 <div id="inputResultContainer">
                     <div className="textInput">
                     <MonacoEditor
-                        language="javascript"
+                        language="plaintext"
                         theme="vs-light"
                         value={this.state.text}
                         options={MONACO_EDITOR_OPTIONS}
