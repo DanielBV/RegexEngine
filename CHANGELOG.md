@@ -1,7 +1,7 @@
 
 # Changelog
 # 1.6.0
-* Lexer rules can now be written in a small ANTLR4-like language with `Lexer.fromGrammar(text)`. It is only a translation to the regex patterns the engine already supports: literals, sets, `~` negation, fragments, groups, quantifiers and `-> skip`. `.` and `~[...]` also match line breaks, like in ANTLR.
+* Lexer rules can now be written in a small ANTLR4-like language with `Lexer.fromGrammar(text)`. It is only a translation to the regex patterns the engine already supports: literals, sets, fragments, groups, alternation, quantifiers and `-> skip`. `.` also matches line breaks, like in ANTLR. Negation (`~`) and a literal `|` are not supported yet and are rejected with an error.
 * A token rule can be marked `skip: true`: it takes part in longest match and priority but produces no token.
 * Grammar mistakes are reported as a `GrammarError` with line and column.
 # 1.5.0

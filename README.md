@@ -62,7 +62,7 @@ fragment DIGIT : [0-9] ;
 CONST  : 'const' ;
 NUMBER : DIGIT+ ('.' DIGIT+)? ;
 IDENT  : [a-zA-Z_] [a-zA-Z_0-9]* ;
-STRING : '"' ~["\n]* '"' ;
+STRING : '"' [a-z ]* '"' ;
 WS     : [ \t\r\n]+ -> skip ;
 `);
 lexer.tokenize('const x = 3.14');  // WS is skipped, so no whitespace tokens
@@ -76,7 +76,6 @@ It is only a different way to write the same rules: the grammar is translated to
 | `fragment NAME : ... ;` | A reusable piece, declared before it is used. It is inlined and never produces a token |
 | `'text'` | A literal (escapes: `\n \r \t \\ \'`) |
 | `[a-z0-9_]` | A set with ranges. Inside it `\d \w \s` and the escapes `\] \[ \- \^` work |
-| `~[abc]`, `~'a'` | Negation: any single character except those |
 | `.` | Any single character |
 | `( ... )`, `a | b` | Groups and alternation |
 | `* + ?` and `*? +? ??` | Quantifiers, greedy and lazy |
@@ -85,8 +84,8 @@ It is only a different way to write the same rules: the grammar is translated to
 Mistakes are reported as a `GrammarError` with `line` and `column`. `new Lexer(rules)` still works, and a rule can also be marked `skip: true`.
 
 Things worth knowing:
-* `.` and `~[...]` also match line breaks, like in ANTLR. The engine's own `.` and `[^...]` don't, so the translation adds `\n` and `\r` explicitly (unless the negated set excludes them).
-* A literal `|` is not supported: the engine has no way to match it (there is no escape for it and it isn't allowed inside a set), so a grammar containing one is rejected.
+* `.` also matches line breaks, like in ANTLR. The engine's own `.` doesn't, so the translation adds `\n` and `\r` explicitly.
+* Known limitations, rejected with an error that says so: negation (`~[abc]`, `~'a'`) is not supported yet, and a literal `|` can't be matched at all (the engine has no escape for it and doesn't allow it inside a set).
 * Not supported: ANTLR commands other than `skip` (`type`, `channel`, modes), actions, predicates and `{n,m}`.
 
 ## About the page
