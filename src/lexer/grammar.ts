@@ -8,21 +8,23 @@ import type { TokenRule } from "./lexerNfa";
  *   // comment, and slash-star block comments
  *   fragment DIGIT : [0-9] ;
  *   NUMBER : DIGIT+ ('.' DIGIT+)? ;
- *   STRING : '"' ~["\n]* '"' ;
+ *   STRING : '"' [a-z ]* '"' ;
  *   WS     : [ \t\r\n]+ -> skip ;
  *
- * Supported: 'literals', [sets] with ranges and \d \w \s, ~negation of a set or
- * single character, ., (groups), |, * + ? and their lazy forms, fragments
- * (inlined) and the `-> skip` command. Rule order is priority, exactly like
- * ANTLR: the longest match wins, the earliest rule breaks ties.
+ * Supported: 'literals', [sets] with ranges and \d \w \s, ., (groups),
+ * alternation with |, * + ? and their lazy forms, fragments (inlined) and the
+ * `-> skip` command. Rule order is priority, exactly like ANTLR: the longest
+ * match wins, the earliest rule breaks ties.
  *
  * Nothing new is implemented in the engine, only translated into what it
  * already does. The one place where the engine differs from ANTLR is line
- * breaks: its `.` and `[^...]` never match \n or \r, while ANTLR's `.` and `~`
- * do. The translation adds the missing line breaks explicitly (unless a
- * negated set excludes them on purpose). The engine cannot match a literal
- * "|" at all (it has no escape for it and doesn't allow it inside a set), so
- * a grammar containing one is rejected with an error.
+ * breaks: its `.` never matches \n or \r, while ANTLR's does. The translation
+ * adds them explicitly.
+ *
+ * Known limitations, rejected with an error that says so:
+ * - Negation (`~[abc]`, `~'a'`) is not supported yet.
+ * - A literal "|" can't be matched: the engine has no escape for it and
+ *   doesn't allow it inside a set.
  */
 
 export interface GrammarRule extends TokenRule {
@@ -54,17 +56,8 @@ const LITERAL_ESCAPES: Record<string, string> = { ...SET_ESCAPES, "\\": "\\", "'
 
 type SetItem = { from: string; to: string };
 
-const LINE_BREAKS = ["\n", "\r"];
-
-function covers(items: SetItem[], c: string): boolean {
-    return items.some(({ from, to }) => from <= c && c <= to);
-}
-
-// The engine's negated sets and "." never match line breaks, ANTLR's do. Add the ones the set doesn't exclude.
-function withLineBreaks(regex: string, excluded: SetItem[]): string {
-    const missing = LINE_BREAKS.filter((c) => !covers(excluded, c));
-    return missing.length === 0 ? regex : "(?:" + regex + "|" + missing.join("|") + ")";
-}
+// The engine's "." never matches line breaks, ANTLR's does.
+const ANY_CHAR = "(?:.|\n|\r)";
 
 function literalChar(c: string): string {
     if (RESERVED.includes(c)) return "\\" + c;
@@ -77,7 +70,7 @@ function setChar(c: string): string {
     return c === "]" || c === "\\" ? "\\" + c : c;
 }
 
-function emitSet(src: string, at: number, items: SetItem[], negated: boolean): string {
+function emitSet(src: string, at: number, items: SetItem[]): string {
     const parts: string[] = [];
     let dash = false;
     for (const { from, to } of items) {
@@ -88,14 +81,14 @@ function emitSet(src: string, at: number, items: SetItem[], negated: boolean): s
             parts.push(setChar(from) + "-" + setChar(to));
         }
     }
-    if (!negated && parts[0] === "^") {
+    if (parts[0] === "^") {
         // "[^" would read as a negation, so move a literal ^ out of the first position.
         const other = parts.findIndex((p) => p !== "^");
         if (other < 0 && !dash) throw new GrammarError(src, at, 1, "a set with only '^' can't be expressed, use '^' as a literal instead");
         if (other >= 0) [parts[0], parts[other]] = [parts[other], parts[0]];
         else { parts.length = 0; dash = true; parts.push("^"); }
     }
-    return "[" + (negated ? "^" : "") + (dash ? "-" : "") + parts.join("") + "]";
+    return "[" + (dash ? "-" : "") + parts.join("") + "]";
 }
 
 export function compileGrammar(src: string): GrammarRule[] {
@@ -200,22 +193,9 @@ export function compileGrammar(src: string): GrammarRule[] {
             if (value.includes("|")) fail(at, value.length + 2, "the engine can't match a literal '|' (known limitation)");
             return [[...value].map(literalChar).join(""), [...value].length === 1];
         }
-        if (c === "[") return [emitSet(src, at, readSet(), false), true];
-        if (c === "~") {
-            i++;
-            if (src[i] === "[") {
-                const items = readSet();
-                return [withLineBreaks(emitSet(src, at, items, true), items), true];
-            }
-            if (src[i] === "'") {
-                const value = readLiteral();
-                if ([...value].length !== 1) fail(at, value.length + 3, "'~' needs a set or a single character");
-                const items = [{ from: value, to: value }];
-                return [withLineBreaks(emitSet(src, at, items, true), items), true];
-            }
-            return fail(at, 1, "'~' must be followed by a set or a single character");
-        }
-        if (c === ".") { i++; return [withLineBreaks(".", []), true]; }
+        if (c === "[") return [emitSet(src, at, readSet()), true];
+        if (c === "~") return fail(at, 1, "negation ('~') is not supported yet");
+        if (c === ".") { i++; return [ANY_CHAR, true]; }
         if (c === "(") {
             i++;
             const inner = readAlternatives(true);

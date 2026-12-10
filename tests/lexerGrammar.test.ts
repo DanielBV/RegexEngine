@@ -11,7 +11,7 @@ fragment DIGIT : [0-9] ;
 CONST  : 'const' ;
 NUMBER : DIGIT+ ('.' DIGIT+)? ;
 IDENT  : [a-zA-Z_] [a-zA-Z_0-9]* ;
-STRING : '"' ~["\\n]* '"' ;
+STRING : '"' [a-z ]* '"' ;
 OP     : '+' | '-' | '*' | '?' ;
 EQ     : '=' ;
 WS     : [ \\t\\r\\n]+ -> skip ;
@@ -47,9 +47,9 @@ describe("compileGrammar", () => {
         expect(lex("C : [^a] ;", "^")).toEqual(["C:^"]);
     });
 
-    it("supports negation of sets and single characters", () => {
-        expect(lex("X : ~[a]+ ;", "bcd")).toEqual(["X:bcd"]);
-        expect(lex("X : ~'a'+ ;", "bcd")).toEqual(["X:bcd"]);
+    it("rejects negation, which is not supported yet", () => {
+        expect(() => compileGrammar("X : ~[a]+ ;")).toThrow(/negation/);
+        expect(() => compileGrammar("X : ~'a' ;")).toThrow(/negation/);
     });
 
     it("supports groups, alternation and lazy quantifiers", () => {
@@ -79,7 +79,8 @@ describe("compileGrammar", () => {
         ["A : ('a' ;", "unclosed '('", 1, 5],
         ["A : [] ;", "empty set", 1, 5],
         ["A : [z-a] ;", "invalid range", 1, 6],
-        ["A : ~ ;", "'~' must be followed", 1, 5],
+        ["A : ~ ;", "negation ('~') is not supported", 1, 5],
+        ["A : 'a' ~[b] ;", "negation ('~') is not supported", 1, 9],
         ["A : ; ", "is empty", 1, 4],
     ];
     for (const [grammar, message, line, column] of ERRORS) {
@@ -96,18 +97,9 @@ describe("compileGrammar", () => {
     }
 
     describe("line breaks", () => {
-        // The engine's "." and [^...] never match \n or \r; the translation adds them to match ANTLR.
+        // The engine's "." never matches \n or \r; the translation adds them to match ANTLR.
         it("lets . match line breaks, like ANTLR", () => {
             expect(lex("ANY : .+ ;", "a\r\nb")).toEqual(["ANY:a\r\nb"]);
-        });
-        it("lets negated sets and characters match line breaks, like ANTLR", () => {
-            expect(lex("COMMENT : '#' ~[x]* ;", "#ab\ncd")).toEqual(["COMMENT:#ab\ncd"]);
-            expect(lex("S : '\"' ~'\"'* '\"' ;", '"a\nb"')).toEqual(['S:"a\nb"']);
-        });
-        it("keeps a line break out when the negated set excludes it", () => {
-            expect(lex("LINE : ~[\\n]+ ; NL : '\\n' ;", "ab\ncd")).toEqual(["LINE:ab", "NL:\n", "LINE:cd"]);
-            expect(lex("LINE : ~[\\r\\n]+ ; NL : [\\r\\n]+ ;", "ab\r\ncd")).toEqual(["LINE:ab", "NL:\r\n", "LINE:cd"]);
-            expect(lex("LINE : ~[\\s]+ ; WS : [\\s]+ ;", "ab \n cd")).toEqual(["LINE:ab", "WS: \n ", "LINE:cd"]);
         });
     });
 });
@@ -120,7 +112,7 @@ describe("Lexer.fromGrammar", () => {
 
     it("lets a skipped rule take part in longest match and priority", () => {
         // "--" is longer than the MINUS rule, so it wins and is dropped.
-        expect(lex("MINUS : '-' ; COMMENT : '--' ~[x]* -> skip ; NUM : [0-9]+ ;", "1-2--3")).toEqual(["NUM:1", "MINUS:-", "NUM:2"]);
+        expect(lex("MINUS : '-' ; COMMENT : '--' [a-z]* -> skip ; NUM : [0-9]+ ;", "1-2--3")).toEqual(["NUM:1", "MINUS:-", "NUM:2", "NUM:3"]);
     });
 
     it("still reports input that no rule matches as a LexerError", () => {
