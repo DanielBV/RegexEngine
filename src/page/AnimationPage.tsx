@@ -113,6 +113,7 @@ export default class AnimationPage extends React.Component<{}, AnimationPageStat
                 <Navbar.Brand className="logo">Regex Engine {<div className="versionLabel">{process.env.VERSION}</div>}</Navbar.Brand>
                 <Nav>
                 <Nav.Link href="./">Main Tool</Nav.Link>
+                <Nav.Link href="./lexerAnimation.html">Lexer</Nav.Link>
                 </Nav>
                 <Nav className="me-auto">
                 <Nav.Link href="https://github.com/DanielBV/RegexEngine">Github</Nav.Link>
